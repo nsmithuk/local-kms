@@ -3,6 +3,7 @@ package cmk
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"encoding/binary"
 	"fmt"
 	"sort"
 	"strings"
@@ -219,32 +220,25 @@ https://docs.aws.amazon.com/kms/latest/developerguide/concepts.html#encrypt_cont
 NB: Only the order of the encryption context pairs can vary. Everything else must be identical.
 */
 func (k *SymmetricKey) packContext(context map[string]string) []byte {
-
-	if context == nil || len(context) == 0 {
+	if len(context) == 0 {
 		return nil
 	}
 
-	// Keys can be passed in any order, so we need to sort them to be consistent
-	var keys []string
-	for name := range context {
-		keys = append(keys, name)
+	keys := make([]string, 0, len(context))
+	for key := range context {
+		keys = append(keys, key)
 	}
 	sort.Strings(keys)
 
-	//--
-
-	result := make([]byte, 0)
-
+	var result []byte
 	for _, key := range keys {
-		result = append(result, []byte(key)...)
+		value := context[key]
 
-		// Check there is actually a string
-		if context[key] == "" {
-			continue
-		}
-
-		// If there is actually a value, include it
-		result = append(result, []byte(context[key])...)
+		// Prefix each field with its byte length to preserve key/value and pair boundaries.
+		result = binary.AppendUvarint(result, uint64(len(key)))
+		result = append(result, key...)
+		result = binary.AppendUvarint(result, uint64(len(value)))
+		result = append(result, value...)
 	}
 
 	return result
