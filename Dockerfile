@@ -3,7 +3,7 @@
 ############################################
 # Build stage (Debian-based, not Alpine)
 ############################################
-FROM --platform=$BUILDPLATFORM golang:1.27 AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5 AS builder
 
 ARG TARGETOS
 ARG TARGETARCH

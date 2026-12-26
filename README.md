@@ -287,7 +287,7 @@ See: https://github.com/nsmithuk/local-kms/issues/4
 
 ### Prerequisites
 
-Requires Go 1.27 or later.
+Requires Go 1.27.5 or later.
 
 ### Install
 
