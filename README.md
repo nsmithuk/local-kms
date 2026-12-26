@@ -56,8 +56,6 @@ If a key in the seeding file already exists, it will not be overwritten or amend
 * **Database format** — v4 uses [PebbleDB](https://github.com/cockroachdb/pebble). Data stored by v3 cannot be read by v4 and must be re-created.
 * **Seed file format** — The seed file format has been redesigned (see below). v3 seed files are not compatible with v4. A seed file converter is planned for a future release.
 
-Ciphertexts created by v4 release candidates preceding RC3 with a non-empty encryption context should be regenerated because the context encoding has changed. Ciphertexts created without an encryption context are unaffected by this change.
-
 ## Download
 
 Pre-built binaries for Linux (amd64, arm64) and macOS (amd64, arm64) are attached to each [GitHub release](https://github.com/nsmithuk/local-kms/releases).

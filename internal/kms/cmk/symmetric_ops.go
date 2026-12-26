@@ -183,35 +183,6 @@ func (k *SymmetricKey) Decrypt(ciphertextblob []byte, algorithm types.Encryption
 	return plaintext, nil
 }
 
-//func (k *SymmetricKey) Decrypt(ciphertext []byte, algorithm types.EncryptionAlgorithmSpec, context map[string]string) ([]byte, error) {
-//
-//}
-
-//func (k *SymmetricKey) packCiphertextBlob(ciphertext []byte, materialId string) []byte {
-//
-//	/*
-//		Final result will be:
-//			A) The length of the ident		: 1 bytes
-//			B) Length of MaterialId			: 1 bytes
-//			C) The ident					: A bytes
-//			D) MaterialId					: B bytes
-//			E) The ciphertext				: variable/remaining bytes
-//	*/
-//
-//	arnBytes := []byte(k.GetArn())
-//	materialIdBytes := []byte(materialId)
-//
-//	result := make([]byte, 0, 2+len(arnBytes)+len(materialIdBytes)+len(ciphertext))
-//
-//	result = append(result, byte(len(arnBytes)))
-//	result = append(result, byte(len(materialIdBytes)))
-//	result = append(result, arnBytes...)
-//	result = append(result, materialIdBytes...)
-//	result = append(result, ciphertext...)
-//
-//	return result
-//}
-
 /*
 *
 We prep this Encryption Context / Additional Data as per:
