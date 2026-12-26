@@ -26,6 +26,9 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 # Copy the rest of the source
 COPY . .
 
+# Create the data directory for the runtime image.
+RUN mkdir -m 0700 -p /out/data
+
 # Build a static binary for the target platform
 RUN --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
@@ -38,6 +41,10 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
 FROM gcr.io/distroless/static-debian12:nonroot AS runtime
 
 COPY --from=builder /out/local-kms /local-kms
+
+# The distroless nonroot user has UID and GID 65532.
+COPY --from=builder --chown=65532:65532 /out/data /data
+ENV KMS_DATA_PATH=/data
 
 # Standard seed file. Not used unless the container is started with
 # KMS_SEED_PATH=/seed.yaml (seeding only runs when KMS_SEED_PATH is set).

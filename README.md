@@ -88,8 +88,17 @@ nsmithuk/local-kms:4
 Without `KMS_SEED_PATH`, no seeding takes place.
 
 ### Persisting data and Docker
-By default in Docker, data will be stored in the directory `/data/`. To persist data between container executions, mount `/data` to a directory on the host's file system.
+By default, the Docker image stores data in `/data`. Use a named volume to persist keys between container executions:
 ```
+docker run -p 8080:8080 \
+--mount type=volume,source=local-kms-data,target=/data \
+nsmithuk/local-kms:4
+```
+
+Alternatively, bind mount a directory on the host's file system. The container runs as a non-root user (UID and GID 65532), so the mounted directory and its contents must be writable by that user. On Linux, prepare a new directory as follows:
+```
+mkdir -p data
+sudo chown 65532:65532 data
 docker run -p 8080:8080 \
 --mount type=bind,source="$(pwd)"/data,target=/data \
 nsmithuk/local-kms:4
@@ -270,7 +279,7 @@ The following environment variables can be set to configure LKMS.
 - **KMS_ACCOUNT_ID**: Dummy AWS account ID to use. Default: `111122223333`
 - **KMS_REGION**: Dummy region to use. Default: `eu-west-2`
 - **KMS_SEED_PATH**: Path to a YAML seed file. No default — seeding is only performed when this variable is set.
-- **KMS_DATA_PATH**: Path LKMS will put its database. Default: `/tmp/local-kms`
+- **KMS_DATA_PATH**: Path LKMS will put its database. Default: `/tmp/local-kms` (standalone binary), `/data` (Docker image).
 
 > [!WARNING]
 > Keys and aliases are stored under their ARN, so their identity includes both `KMS_ACCOUNT_ID` and `KMS_REGION`. Changing these values will make pre-existing data inaccessible.
