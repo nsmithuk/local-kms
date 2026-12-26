@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/nsmithuk/local-kms/internal/kms"
@@ -14,6 +15,7 @@ import (
 
 type Server struct {
 	kmsHandlers map[string]kmsHandler
+	operationMu sync.Mutex
 }
 
 func NewServer(kmsService *kms.KmsService) *Server {

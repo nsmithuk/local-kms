@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -62,7 +63,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer r.Body.Close()
 
 	// Call the dispatched handler
-	out, errs := handler(r.Context(), body)
+	out, errs := s.executeOperation(r.Context(), handler, body)
 	if errs != nil && len(errs) > 0 {
 		// TODO: Look at them all.
 		//err := errs[0]
@@ -97,6 +98,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// Success response: AWS JSON 1.1
 	writeAWSJSON11Response(w, out)
+}
+
+// Serialise complete KMS operations to prevent lost updates between requests.
+func (s *Server) executeOperation(ctx context.Context, handler kmsHandler, body []byte) (any, []error) {
+	s.operationMu.Lock()
+	defer s.operationMu.Unlock()
+
+	return handler(ctx, body)
 }
 
 func writeAWSJSON11Response(w http.ResponseWriter, out any) {
