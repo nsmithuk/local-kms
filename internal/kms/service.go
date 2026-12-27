@@ -2,8 +2,8 @@ package kms
 
 import (
 	"errors"
+	"slices"
 	"strings"
-	"time"
 
 	"github.com/aws/aws-sdk-go-v2/service/kms/types"
 	"github.com/cockroachdb/pebble"
@@ -39,7 +39,7 @@ func (k KmsService) getUsableKey(keyId *string) (cmk.Key, error) {
 	return k.getKeyWithState(keyId, types.KeyStateEnabled)
 }
 
-func (k KmsService) getKeyWithState(keyId *string, state types.KeyState) (cmk.Key, error) {
+func (k KmsService) getKeyWithState(keyId *string, states ...types.KeyState) (cmk.Key, error) {
 	arn, err := k.ResolveKeyArn(keyId)
 	if err != nil {
 		return nil, err
@@ -55,14 +55,7 @@ func (k KmsService) getKeyWithState(keyId *string, state types.KeyState) (cmk.Ke
 
 	metadata := key.GetMetadata()
 
-	if metadata.ValidTo != nil && time.Now().After(*metadata.ValidTo) {
-		_ = key.DeleteImportedKeyMaterial(nil)
-		metadata.KeyState = types.KeyStatePendingImport
-		metadata.ValidTo = nil
-		_ = k.Db.SaveKey(key)
-	}
-
-	if metadata.KeyState != state {
+	if !slices.Contains(states, metadata.KeyState) {
 		switch metadata.KeyState {
 		case types.KeyStateDisabled:
 			return nil, kmserr.NewClient(kmserr.CauseDisabledException, "%s is disabled.", key.GetArn())
@@ -71,7 +64,7 @@ func (k KmsService) getKeyWithState(keyId *string, state types.KeyState) (cmk.Ke
 		case types.KeyStatePendingDeletion:
 			return nil, kmserr.NewClient(kmserr.CauseKMSInvalidStateException, "%s is pending deletion.", key.GetArn())
 		default:
-			return nil, kmserr.NewClient(kmserr.CauseKMSInvalidStateException, "key %s has state %s. Expected: %s", key.GetArn(), metadata.KeyState, state)
+			return nil, kmserr.NewClient(kmserr.CauseKMSInvalidStateException, "key %s has state %s. Expected: %v", key.GetArn(), metadata.KeyState, states)
 		}
 	}
 

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/service/kms/types"
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
@@ -127,15 +128,15 @@ func (k *EcdsaKey) ApplySeedingKeyMaterial(material SeedingKeyMaterial) error {
 
 //---------------------------------------------
 
-func (k *EcdsaKey) ApplyImportedKeyMaterial(material []byte, _ *string, _ types.ImportType) error {
+func (k *EcdsaKey) ApplyImportedKeyMaterial(material []byte, _ *string, _ types.ImportType, _ *time.Time) (*string, error) {
 	pk, err := x509ecc.ParsePKCS8PrivateKey(material)
 	if err != nil {
-		return kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "Invalid key material")
+		return nil, kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "Invalid key material")
 	}
 
 	k.PrivateKey = EcdsaPrivateKey(*pk)
 
-	return nil
+	return nil, nil
 }
 
 func (k *EcdsaKey) DeleteImportedKeyMaterial(*string) error {

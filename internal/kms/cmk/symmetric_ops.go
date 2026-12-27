@@ -108,6 +108,9 @@ func (k *SymmetricKey) Encrypt(plaintext []byte, algorithm types.EncryptionAlgor
 		return nil, err
 	}
 
+	if k.Metadata.CurrentKeyMaterialId == nil {
+		return nil, kmserr.NewClient(kmserr.CauseKMSInvalidStateException, "Key has no current material")
+	}
 	backingKey, ok := k.BackingKeys[*k.GetMetadata().CurrentKeyMaterialId]
 	if !ok {
 		return nil, fmt.Errorf("backing key not found")

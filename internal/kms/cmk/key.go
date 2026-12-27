@@ -28,7 +28,7 @@ type Key interface {
 
 	SetParametersForImport(*ParametersForImport)
 	GetParametersForImport() *ParametersForImport
-	ApplyImportedKeyMaterial([]byte, *string, types.ImportType) error
+	ApplyImportedKeyMaterial([]byte, *string, types.ImportType, *time.Time) (*string, error)
 	DeleteImportedKeyMaterial(*string) error
 	GetLastImportDigest() []byte
 	SetLastImportDigest([]byte)
@@ -172,8 +172,8 @@ func (b *BaseKey) SetParametersForImport(parameters *ParametersForImport) {
 func (b *BaseKey) GetParametersForImport() *ParametersForImport {
 	return b.ImportParams
 }
-func (b *BaseKey) ApplyImportedKeyMaterial([]byte, *string, types.ImportType) error {
-	return ErrOperationNotSupported
+func (b *BaseKey) ApplyImportedKeyMaterial([]byte, *string, types.ImportType, *time.Time) (*string, error) {
+	return nil, ErrOperationNotSupported
 }
 func (b *BaseKey) DeleteImportedKeyMaterial(*string) error {
 	return ErrOperationNotSupported

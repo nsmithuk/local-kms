@@ -76,7 +76,6 @@ func (k KmsService) Encrypt(ctx context.Context, req awskms.EncryptInput) (*awsk
 		"KeySpec", metadata.KeySpec,
 		"KeyUsage", metadata.KeyUsage,
 		"EncryptionAlgorithm", req.EncryptionAlgorithm,
-		"CiphertextBlob", ciphertextBlob,
 	)
 
 	//---

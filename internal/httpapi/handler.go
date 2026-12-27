@@ -7,20 +7,28 @@ import (
 	"fmt"
 	"io"
 	"time"
+	"unsafe"
 
 	"log/slog"
 	"net/http"
 	"strings"
 
 	jsoniter "github.com/json-iterator/go"
-	"github.com/json-iterator/go/extra"
 	"github.com/nsmithuk/local-kms/internal/kms/kmserr"
 )
 
 func init() {
-	// encodes time.Time as int64 "units since epoch"
-	// e.g. time.Second => seconds since epoch
-	extra.RegisterTimeAsInt64Codec(time.Second)
+	// AWS JSON timestamps are epoch seconds, not necessarily whole seconds.
+	jsoniter.RegisterTypeEncoderFunc("time.Time", func(ptr unsafe.Pointer, stream *jsoniter.Stream) {
+		t := *(*time.Time)(ptr)
+		if t.Nanosecond() == 0 {
+			stream.WriteInt64(t.Unix())
+		} else {
+			stream.WriteFloat64(float64(t.Unix()) + float64(t.Nanosecond())/1e9)
+		}
+	}, func(ptr unsafe.Pointer) bool {
+		return (*time.Time)(ptr).IsZero()
+	})
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -65,17 +73,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Call the dispatched handler
 	out, errs := s.executeOperation(r.Context(), handler, body)
 	if errs != nil && len(errs) > 0 {
-		// We want to log all the errors
-		for _, err := range errs {
-			slog.Warn(fmt.Sprintf("Response error: %s", err))
-		}
-
 		var kerr *kmserr.KMSError
 
 		// Unclassified errors are internal failures, not client errors.
 		for _, err := range errs {
 			if !errors.As(err, &kerr) {
-				// Log details locally, but do not expose internal error messages.
+				slog.Error("Response error", "operation", operation, "error", err)
 				writeAWSJSON11Error(w, http.StatusInternalServerError, "KMSInternalException", "An internal error occurred")
 				return
 			}
@@ -84,6 +87,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// Otherwise KMS just return the first error found.
 		errors.As(errs[0], &kerr)
 
+		// Client errors may contain request data. Log only their classification.
+		slog.Warn("Response error", "operation", operation, "errorType", kerr.Cause)
 		message := kerr.Message.Error()
 		if kerr.Type == kmserr.TypeValidation {
 			message = "1 validation error detected: " + message

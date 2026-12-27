@@ -103,6 +103,7 @@ func (k KmsService) CreateKeyWithoutMaterial(ctx context.Context, req awskms.Cre
 
 	if metadata.Origin == types.OriginTypeExternal {
 		metadata.KeyState = types.KeyStatePendingImport
+		metadata.Enabled = false
 	}
 	if metadata.Origin == types.OriginTypeAwsCloudhsm {
 		validationErrors = append(

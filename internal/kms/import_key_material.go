@@ -20,6 +20,9 @@ func (k KmsService) ImportKeyMaterial(ctx context.Context, req awskms.ImportKeyM
 
 	validator := validation.Validator{}
 
+	if req.ExpirationModel == "" {
+		req.ExpirationModel = types.ExpirationModelTypeKeyMaterialExpires
+	}
 	if err := validator.ExpirationModel(req.ExpirationModel); err != nil {
 		return nil, []error{err}
 	}
@@ -30,10 +33,14 @@ func (k KmsService) ImportKeyMaterial(ctx context.Context, req awskms.ImportKeyM
 				kmserr.NewValidation("Value at 'validTo' failed to satisfy constraint: Member must not be null when ExpirationModel is KEY_MATERIAL_EXPIRES"),
 			}
 		}
-		if !time.Now().Before(*req.ValidTo) {
+		now := time.Now()
+		if !now.Before(*req.ValidTo) {
 			return nil, []error{
 				kmserr.NewValidation("Value at 'validTo' failed to satisfy constraint: Member must be in the future"),
 			}
+		}
+		if req.ValidTo.After(now.Add(365 * 24 * time.Hour)) {
+			return nil, []error{kmserr.NewValidation("Value at 'validTo' failed to satisfy constraint: Member must be within 365 days")}
 		}
 	} else if req.ValidTo != nil {
 		return nil, []error{
@@ -41,11 +48,10 @@ func (k KmsService) ImportKeyMaterial(ctx context.Context, req awskms.ImportKeyM
 		}
 	}
 
-	if req.ImportType == "" {
-		req.ImportType = types.ImportTypeNewKeyMaterial
-	}
-	if err := validator.ImportType(req.ImportType); err != nil {
-		return nil, []error{err}
+	if req.ImportType != "" {
+		if err := validator.ImportType(req.ImportType); err != nil {
+			return nil, []error{err}
+		}
 	}
 
 	if len(req.EncryptedKeyMaterial) == 0 {
@@ -54,12 +60,9 @@ func (k KmsService) ImportKeyMaterial(ctx context.Context, req awskms.ImportKeyM
 		}
 	}
 
-	key, err := k.getKeyWithState(req.KeyId, types.KeyStatePendingImport)
+	key, err := k.getKeyWithState(req.KeyId, types.KeyStatePendingImport, types.KeyStateEnabled, types.KeyStateDisabled)
 	if err != nil {
-		key, err = k.getUsableKey(req.KeyId)
-		if err != nil {
-			return nil, []error{err}
-		}
+		return nil, []error{err}
 	}
 
 	params := key.GetParametersForImport()
@@ -102,17 +105,21 @@ func (k KmsService) ImportKeyMaterial(ctx context.Context, req awskms.ImportKeyM
 
 	//---
 
-	err = key.ApplyImportedKeyMaterial(unwrappedKey, req.KeyMaterialId, req.ImportType)
+	materialId, err := key.ApplyImportedKeyMaterial(unwrappedKey, req.KeyMaterialId, req.ImportType, req.ValidTo)
 	if err != nil {
 		return nil, []error{err}
 	}
 
-	key.GetMetadata().ExpirationModel = req.ExpirationModel
-	key.GetMetadata().ValidTo = req.ValidTo
-
-	//---
-
-	key.GetMetadata().KeyState = types.KeyStateEnabled
+	// Symmetric keys maintain expiry and state per backing key.
+	if _, isSymmetric := key.(*cmk.SymmetricKey); !isSymmetric {
+		metadata := key.GetMetadata()
+		metadata.ExpirationModel = req.ExpirationModel
+		metadata.ValidTo = req.ValidTo
+		if metadata.KeyState == types.KeyStatePendingImport {
+			metadata.KeyState = types.KeyStateEnabled
+			metadata.Enabled = true
+		}
+	}
 
 	//---
 
@@ -132,6 +139,6 @@ func (k KmsService) ImportKeyMaterial(ctx context.Context, req awskms.ImportKeyM
 
 	return &awskms.ImportKeyMaterialOutput{
 		KeyId:         aws.String(key.GetArn()),
-		KeyMaterialId: key.GetMetadata().CurrentKeyMaterialId,
+		KeyMaterialId: materialId,
 	}, nil
 }

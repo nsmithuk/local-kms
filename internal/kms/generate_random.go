@@ -38,7 +38,7 @@ func (k KmsService) GenerateRandom(ctx context.Context, req awskms.GenerateRando
 	//---
 
 	slog.Info("GenerateRandom Success",
-		"Plaintext", plaintext,
+		"NumberOfBytes", numberOfBytes,
 	)
 
 	//---

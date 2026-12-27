@@ -65,7 +65,6 @@ func (k KmsService) DeriveSharedSecret(ctx context.Context, req awskms.DeriveSha
 		"KeySpec", metadata.KeySpec,
 		"KeyUsage", metadata.KeyUsage,
 		"KeyAgreementAlgorithm", req.KeyAgreementAlgorithm,
-		"SharedSecret", sharedSecret,
 	)
 
 	//---

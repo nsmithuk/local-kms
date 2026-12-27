@@ -11,12 +11,9 @@ import (
 
 func (k KmsService) ListKeyRotations(ctx context.Context, req awskms.ListKeyRotationsInput) (*awskms.ListKeyRotationsOutput, []error) {
 
-	key, err := k.getKeyWithState(req.KeyId, types.KeyStatePendingImport)
+	key, err := k.getKeyWithState(req.KeyId, types.KeyStatePendingImport, types.KeyStateEnabled, types.KeyStateDisabled)
 	if err != nil {
-		key, err = k.getUsableKey(req.KeyId)
-		if err != nil {
-			return nil, []error{err}
-		}
+		return nil, []error{err}
 	}
 
 	if req.IncludeKeyMaterial == "" {

@@ -3,6 +3,7 @@ package cmk
 import (
 	"encoding/hex"
 	"fmt"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/service/kms/types"
 	"github.com/nsmithuk/local-kms/internal/kms/kmserr"
@@ -94,33 +95,33 @@ func (k *HmacKey) ApplySeedingKeyMaterial(material SeedingKeyMaterial) error {
 	return nil
 }
 
-func (k *HmacKey) ApplyImportedKeyMaterial(material []byte, _ *string, _ types.ImportType) error {
+func (k *HmacKey) ApplyImportedKeyMaterial(material []byte, _ *string, _ types.ImportType, _ *time.Time) (*string, error) {
 	keySpec := k.GetMetadata().KeySpec
 
 	switch len(material) {
 	case 224 / 8:
 		if keySpec != types.KeySpecHmac224 {
-			return kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "KeySpec %s is not compatible with a %d bit key", keySpec, len(material)*8)
+			return nil, kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "KeySpec %s is not compatible with a %d bit key", keySpec, len(material)*8)
 		}
 	case 256 / 8:
 		if keySpec != types.KeySpecHmac256 {
-			return kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "KeySpec %s is not compatible with a %d bit key", keySpec, len(material)*8)
+			return nil, kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "KeySpec %s is not compatible with a %d bit key", keySpec, len(material)*8)
 		}
 	case 384 / 8:
 		if keySpec != types.KeySpecHmac384 {
-			return kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "KeySpec %s is not compatible with a %d bit key", keySpec, len(material)*8)
+			return nil, kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "KeySpec %s is not compatible with a %d bit key", keySpec, len(material)*8)
 		}
 	case 512 / 8:
 		if keySpec != types.KeySpecHmac512 {
-			return kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "KeySpec %s is not compatible with a %d bit key", keySpec, len(material)*8)
+			return nil, kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "KeySpec %s is not compatible with a %d bit key", keySpec, len(material)*8)
 		}
 	default:
-		return kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "unknown key length %d", len(material))
+		return nil, kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "unknown key length %d", len(material))
 	}
 
 	k.PrivateKey = material
 
-	return nil
+	return nil, nil
 }
 
 func (k *HmacKey) DeleteImportedKeyMaterial(*string) error {

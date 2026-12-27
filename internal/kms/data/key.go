@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/cockroachdb/pebble"
 	"github.com/nsmithuk/local-kms/internal/kms/cmk"
@@ -107,7 +108,9 @@ func (d Database) LoadKey(arn string) (cmk.Key, error) {
 		return nil, err
 	}
 
-	err = json.Unmarshal(val, key)
+	if err := json.Unmarshal(val, key); err != nil {
+		return nil, err
+	}
 
 	//---
 
@@ -120,6 +123,16 @@ func (d Database) LoadKey(arn string) (cmk.Key, error) {
 	}
 
 	//---
+
+	expired, err := cmk.ExpireImportedKeyMaterial(key, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	if expired {
+		if err := d.SaveKey(key); err != nil {
+			return nil, err
+		}
+	}
 
 	if sk, ok := key.(*cmk.SymmetricKey); ok {
 		if rotated := sk.RotateIfNeeded(); rotated {

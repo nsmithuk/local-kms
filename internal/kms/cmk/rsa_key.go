@@ -7,6 +7,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/service/kms/types"
 	"github.com/nsmithuk/local-kms/internal/kms/kmserr"
@@ -127,19 +128,19 @@ func (k *RsaKey) ApplySeedingKeyMaterial(material SeedingKeyMaterial) error {
 
 //---------------------------------------------
 
-func (k *RsaKey) ApplyImportedKeyMaterial(material []byte, _ *string, _ types.ImportType) error {
+func (k *RsaKey) ApplyImportedKeyMaterial(material []byte, _ *string, _ types.ImportType, _ *time.Time) (*string, error) {
 	pk, err := x509.ParsePKCS8PrivateKey(material)
 	if err != nil {
-		return kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "Invalid key material")
+		return nil, kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "Invalid key material")
 	}
 
 	privateKey, ok := pk.(*rsa.PrivateKey)
 	if !ok {
-		return kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "Invalid key material")
+		return nil, kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "Invalid key material")
 	}
 	k.PrivateKey = RsaPrivateKey(*privateKey)
 
-	return nil
+	return nil, nil
 }
 
 func (k *RsaKey) DeleteImportedKeyMaterial(*string) error {

@@ -53,7 +53,6 @@ func (k KmsService) GenerateMac(ctx context.Context, req awskms.GenerateMacInput
 	slog.Info("GenerateMac Success",
 		"KeyId", *metadata.KeyId,
 		"MacAlgorithm", req.MacAlgorithm,
-		"Mac", mac,
 	)
 
 	//---

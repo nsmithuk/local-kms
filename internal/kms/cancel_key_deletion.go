@@ -6,6 +6,7 @@ import (
 
 	awskms "github.com/aws/aws-sdk-go-v2/service/kms"
 	"github.com/aws/aws-sdk-go-v2/service/kms/types"
+	"github.com/nsmithuk/local-kms/internal/kms/cmk"
 	"github.com/nsmithuk/local-kms/internal/kms/data"
 	"github.com/nsmithuk/local-kms/internal/kms/kmserr"
 )
@@ -36,6 +37,9 @@ func (k KmsService) CancelKeyDeletion(ctx context.Context, req awskms.CancelKeyD
 	key.GetMetadata().PendingDeletionWindowInDays = nil
 	key.GetMetadata().Enabled = false
 	key.GetMetadata().KeyState = types.KeyStateDisabled
+	if key.GetMetadata().Origin == types.OriginTypeExternal && !cmk.HasImportedKeyMaterial(key) {
+		key.GetMetadata().KeyState = types.KeyStatePendingImport
+	}
 
 	if err := k.Db.SaveKey(key); err != nil {
 		return nil, []error{err}

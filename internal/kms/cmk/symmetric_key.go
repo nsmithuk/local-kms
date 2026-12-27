@@ -16,11 +16,8 @@ type SymmetricBackingKey struct {
 	ParentKeyIdDigest [8]byte
 	Material          [32]byte
 
-	//MaterialState types.KeyMaterialState
-	//ImportState   types.ImportState
-	//RotationDate  *time.Time
-	//RotationType  types.RotationType
-	//ValidTo       *time.Time
+	ExpirationModel types.ExpirationModelType
+	ValidTo         *time.Time
 }
 
 func NewSymmetricBackingKey(k *SymmetricKey) SymmetricBackingKey {
@@ -120,107 +117,191 @@ func (k *SymmetricKey) ApplySeedingKeyMaterial(material SeedingKeyMaterial) erro
 
 //---------------------------------------------
 
-func (k *SymmetricKey) ApplyImportedKeyMaterial(material []byte, materialId *string, importType types.ImportType) error {
-	if k.GetMetadata().Origin != types.OriginTypeExternal {
-		return kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "Cannot import key that is not an external key")
+func (k *SymmetricKey) ApplyImportedKeyMaterial(material []byte, materialId *string, importType types.ImportType, validTo *time.Time) (*string, error) {
+	if k.Metadata.Origin != types.OriginTypeExternal {
+		return nil, kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "Cannot import key that is not an external key")
 	}
 	if len(material) != 32 {
-		return kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "material must be exactly 32 bytes")
+		return nil, kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "material must be exactly 32 bytes")
 	}
 
 	var keyArr [32]byte
 	copy(keyArr[:], material)
 	key := NewSymmetricBackingKeyWithMaterial(k, keyArr)
+	key.ValidTo = validTo
+	key.ExpirationModel = expirationModel(validTo)
+	id := key.MaterialId()
 
-	newMaterialId := key.MaterialId()
+	// The default changes after the first successful import, including after deletion.
+	firstImport := len(k.BackingKeys) == 0 && len(k.PreviousBackingKeys) == 0 &&
+		k.PendingKey == nil && k.Metadata.CurrentKeyMaterialId == nil
+	if importType == "" {
+		if firstImport {
+			importType = types.ImportTypeNewKeyMaterial
+		} else {
+			importType = types.ImportTypeExistingKeyMaterial
+		}
+	}
+
+	_, active := k.BackingKeys[id]
+	_, deleted := k.PreviousBackingKeys[id]
+	pending := k.PendingKey != nil && k.PendingKey.MaterialId() == id
 
 	switch importType {
 	case types.ImportTypeNewKeyMaterial:
-		// For NEW material, callers must not specify KeyMaterialId.
-		if materialId != nil && *materialId != "" {
-			return kmserr.NewValidation("KeyMaterialId must not be specified for NEW_KEY_MATERIAL")
+		if materialId != nil {
+			return nil, kmserr.NewValidation("KeyMaterialId must not be specified for NEW_KEY_MATERIAL")
 		}
-
-		// First-ever import becomes current immediately.
-		if len(k.BackingKeys) == 0 && k.PendingKey == nil && k.Metadata.CurrentKeyMaterialId == nil {
-			k.BackingKeys[newMaterialId] = key
-			k.Metadata.CurrentKeyMaterialId = &newMaterialId
-			return nil
+		if active || deleted || pending {
+			return nil, kmserr.NewClient(kmserr.CauseIncorrectKeyMaterialException, "Key material is already associated with this key")
 		}
-
-		// Otherwise, stage as pending (only one pending at a time).
-		if k.PendingKey != nil {
-			return kmserr.NewClient(kmserr.CauseKMSInvalidStateException, "key already has pending imported key material")
+		if firstImport {
+			if k.BackingKeys == nil {
+				k.BackingKeys = make(map[string]SymmetricBackingKey)
+			}
+			k.BackingKeys[id] = key
+			k.Metadata.CurrentKeyMaterialId = &id
+		} else {
+			if k.PendingKey != nil || len(k.PreviousBackingKeys) > 0 {
+				return nil, kmserr.NewClient(kmserr.CauseKMSInvalidStateException, "Key already has pending or missing imported key material")
+			}
+			k.PendingKey = &key
 		}
-
-		// Optional: prevent importing the same bytes as the current material as "new".
-		if k.Metadata.CurrentKeyMaterialId != nil && *k.Metadata.CurrentKeyMaterialId == newMaterialId {
-			return kmserr.NewClient(kmserr.CauseIncorrectKeyMaterialException, "cannot import NEW_KEY_MATERIAL: material already current")
-		}
-
-		k.PendingKey = &key
 
 	case types.ImportTypeExistingKeyMaterial:
-		// EXISTING requires a KeyMaterialId and it must match the computed ID.
-		if materialId == nil || *materialId == "" {
-			return kmserr.NewValidation("KeyMaterialId is required for EXISTING_KEY_MATERIAL")
+		if materialId != nil && *materialId != id {
+			return nil, kmserr.NewClient(kmserr.CauseIncorrectKeyMaterialException, "KeyMaterialId does not match the imported material")
 		}
-		if newMaterialId != *materialId {
-			return kmserr.NewClient(kmserr.CauseIncorrectKeyMaterialException, "KeyMaterialId mismatch: computed %s does not match provided %s", newMaterialId, *materialId)
+		if !active && !deleted && !pending {
+			return nil, kmserr.NewClient(kmserr.CauseIncorrectKeyMaterialException, "Key material is not associated with this key")
 		}
-
-		// Must be a previously-known material id (active or deleted).
-		_, inActive := k.BackingKeys[*materialId]
-		_, inDeleted := k.PreviousBackingKeys[*materialId]
-		if !inActive && !inDeleted {
-			return kmserr.NewClient(kmserr.CauseIncorrectKeyMaterialException, "materialId %s does not exist for this key", *materialId)
+		if pending {
+			k.PendingKey = &key
+		} else {
+			if k.BackingKeys == nil {
+				k.BackingKeys = make(map[string]SymmetricBackingKey)
+			}
+			k.BackingKeys[id] = key
+			delete(k.PreviousBackingKeys, id)
+			// Older pre-release databases may have cleared the current ID on deletion.
+			if k.Metadata.CurrentKeyMaterialId == nil && len(k.BackingKeys) == 1 && len(k.PreviousBackingKeys) == 0 {
+				k.Metadata.CurrentKeyMaterialId = &id
+			}
 		}
-
-		// Re-import restores the material bytes.
-		k.BackingKeys[*materialId] = key
-		delete(k.PreviousBackingKeys, *materialId)
-
-		// If the key currently has no usable current material, make this current.
-		// (Simplified model: always promote to current on re-import.)
-		k.Metadata.CurrentKeyMaterialId = materialId
-
 	default:
-		return kmserr.NewValidation("unsupported ImportType %s", importType)
+		return nil, kmserr.NewValidation("unsupported ImportType %s", importType)
 	}
 
-	return nil
+	k.refreshImportedMaterialState()
+	return &id, nil
 }
 
-func (k *SymmetricKey) DeleteImportedKeyMaterial(passedMaterialId *string) error {
-	metadata := k.GetMetadata()
-	if metadata.Origin != types.OriginTypeExternal {
+func expirationModel(validTo *time.Time) types.ExpirationModelType {
+	if validTo == nil {
+		return types.ExpirationModelTypeKeyMaterialDoesNotExpire
+	}
+	return types.ExpirationModelTypeKeyMaterialExpires
+}
+
+func (k *SymmetricKey) DeleteImportedKeyMaterial(materialId *string) error {
+	if k.Metadata.Origin != types.OriginTypeExternal {
 		return kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "Cannot delete key that is not an external key")
 	}
-
-	if k.PreviousBackingKeys == nil {
-		k.PreviousBackingKeys = make(map[string]SymmetricBackingKey)
+	if materialId == nil {
+		materialId = k.Metadata.CurrentKeyMaterialId
 	}
-
-	// Delete-all: move everything to PreviousBackingKeys.
-	if passedMaterialId == nil {
-		for id, key := range k.BackingKeys {
-			k.PreviousBackingKeys[id] = key
-		}
-		k.BackingKeys = make(map[string]SymmetricBackingKey)
+	if materialId == nil {
 		return nil
 	}
 
-	key, found := k.BackingKeys[*passedMaterialId]
-	if !found {
-		return fmt.Errorf("materialId %s does not exist", *passedMaterialId)
+	id := *materialId
+	if k.PendingKey != nil && k.PendingKey.MaterialId() == id {
+		// Staged material is not yet permanently associated with the key.
+		k.PendingKey = nil
+	} else if _, ok := k.BackingKeys[id]; ok {
+		k.removeBackingKey(id)
+	} else if _, deleted := k.PreviousBackingKeys[id]; !deleted {
+		return kmserr.NewClient(kmserr.CauseNotFoundException, "Key material %s does not exist", id)
+	}
+	k.refreshImportedMaterialState()
+	return nil
+}
+
+func (k *SymmetricKey) removeBackingKey(id string) {
+	if k.PreviousBackingKeys == nil {
+		k.PreviousBackingKeys = make(map[string]SymmetricBackingKey)
+	}
+	// Retain the identifier, not the deleted key material.
+	k.PreviousBackingKeys[id] = SymmetricBackingKey{}
+	delete(k.BackingKeys, id)
+}
+
+func (k *SymmetricKey) hasImportedMaterial() bool {
+	if k.Metadata.CurrentKeyMaterialId == nil || len(k.PreviousBackingKeys) != 0 {
+		return false
+	}
+	_, ok := k.BackingKeys[*k.Metadata.CurrentKeyMaterialId]
+	return ok
+}
+
+func (k *SymmetricKey) refreshImportedMaterialState() {
+	metadata := &k.Metadata
+	metadata.ValidTo = nil
+	metadata.ExpirationModel = ""
+	if metadata.CurrentKeyMaterialId != nil {
+		if current, ok := k.BackingKeys[*metadata.CurrentKeyMaterialId]; ok {
+			metadata.ValidTo = current.ValidTo
+			metadata.ExpirationModel = current.ExpirationModel
+		}
 	}
 
-	k.PreviousBackingKeys[*passedMaterialId] = key
-	delete(k.BackingKeys, *passedMaterialId)
+	// Expiry/deletion must not cancel scheduled key deletion.
+	if k.IsPendingDeletion() {
+		return
+	}
+	if !k.hasImportedMaterial() {
+		markPendingImport(metadata)
+	} else if metadata.KeyState == types.KeyStatePendingImport {
+		metadata.KeyState = types.KeyStateEnabled
+		metadata.Enabled = true
+	}
+}
 
-	k.Metadata.CurrentKeyMaterialId = nil
+func (k *SymmetricKey) expireImportedMaterial(now time.Time) bool {
+	changed := false
 
-	return nil
+	// Earlier pre-release builds retained deleted key bytes. Only keep the IDs.
+	for id, material := range k.PreviousBackingKeys {
+		if material != (SymmetricBackingKey{}) {
+			k.PreviousBackingKeys[id] = SymmetricBackingKey{}
+			changed = true
+		}
+	}
+
+	// Earlier pre-release builds stored expiry only on the key metadata.
+	if id := k.Metadata.CurrentKeyMaterialId; id != nil {
+		if current, ok := k.BackingKeys[*id]; ok && current.ExpirationModel == "" {
+			current.ExpirationModel = expirationModel(k.Metadata.ValidTo)
+			current.ValidTo = k.Metadata.ValidTo
+			k.BackingKeys[*id] = current
+			changed = true
+		}
+	}
+
+	for id, material := range k.BackingKeys {
+		if material.ValidTo != nil && !now.Before(*material.ValidTo) {
+			k.removeBackingKey(id)
+			changed = true
+		}
+	}
+	if k.PendingKey != nil && k.PendingKey.ValidTo != nil && !now.Before(*k.PendingKey.ValidTo) {
+		k.PendingKey = nil
+		changed = true
+	}
+	if changed {
+		k.refreshImportedMaterialState()
+	}
+	return changed
 }
 
 //---------------------------------------------
@@ -239,10 +320,16 @@ func (k *SymmetricKey) RotateKeyOnDemand() error {
 		k.Metadata.CurrentKeyMaterialId = &materialId
 		k.PendingKey = nil
 	} else {
-		// We create a new one
+		// External keys can only rotate to material explicitly imported by the caller.
+		if k.Metadata.Origin == types.OriginTypeExternal {
+			return kmserr.NewClient(kmserr.CauseKMSInvalidStateException, "Key has no imported key material pending rotation")
+		}
 		_ = k.ApplyNewKeyMaterial()
 	}
 
+	if k.Metadata.Origin == types.OriginTypeExternal {
+		k.refreshImportedMaterialState()
+	}
 	k.ManualKeyRotations++
 	return nil
 }
@@ -264,40 +351,41 @@ func (k *SymmetricKey) RotateIfNeeded() bool {
 
 func (k *SymmetricKey) ListKeyRotations(types.IncludeKeyMaterial) []types.RotationsListEntry {
 	rotations := make([]types.RotationsListEntry, 0, len(k.BackingKeys)+len(k.PreviousBackingKeys))
-
-	for _, key := range k.BackingKeys {
-		state := types.KeyMaterialStateNonCurrent
-		if k.GetMetadata().CurrentKeyMaterialId != nil && key.MaterialId() == *k.GetMetadata().CurrentKeyMaterialId {
-			state = types.KeyMaterialStateCurrent
+	materialState := func(id string) types.KeyMaterialState {
+		if k.Metadata.CurrentKeyMaterialId != nil && id == *k.Metadata.CurrentKeyMaterialId {
+			return types.KeyMaterialStateCurrent
 		}
+		return types.KeyMaterialStateNonCurrent
+	}
 
+	for id, key := range k.BackingKeys {
 		rotations = append(rotations, types.RotationsListEntry{
 			KeyId:            aws.String(k.GetId()),
-			ExpirationModel:  types.ExpirationModelTypeKeyMaterialDoesNotExpire,
+			ExpirationModel:  expirationModel(key.ValidTo),
+			ValidTo:          key.ValidTo,
 			ImportState:      types.ImportStateImported,
-			KeyMaterialId:    aws.String(key.MaterialId()),
-			KeyMaterialState: state,
+			KeyMaterialId:    aws.String(id),
+			KeyMaterialState: materialState(id),
 		})
 	}
-	for _, key := range k.PreviousBackingKeys {
+	for id := range k.PreviousBackingKeys {
 		rotations = append(rotations, types.RotationsListEntry{
 			KeyId:            aws.String(k.GetId()),
-			ExpirationModel:  types.ExpirationModelTypeKeyMaterialDoesNotExpire,
-			ImportState:      types.ImportStateImported,
-			KeyMaterialId:    aws.String(key.MaterialId()),
-			KeyMaterialState: types.KeyMaterialStateNonCurrent,
+			ImportState:      types.ImportStatePendingImport,
+			KeyMaterialId:    aws.String(id),
+			KeyMaterialState: materialState(id),
 		})
 	}
 	if k.PendingKey != nil {
 		rotations = append(rotations, types.RotationsListEntry{
 			KeyId:            aws.String(k.GetId()),
-			ExpirationModel:  types.ExpirationModelTypeKeyMaterialDoesNotExpire,
-			ImportState:      types.ImportStatePendingImport,
+			ExpirationModel:  expirationModel(k.PendingKey.ValidTo),
+			ValidTo:          k.PendingKey.ValidTo,
+			ImportState:      types.ImportStateImported,
 			KeyMaterialId:    aws.String(k.PendingKey.MaterialId()),
 			KeyMaterialState: types.KeyMaterialStatePendingRotation,
 		})
 	}
-
 	return rotations
 }
 

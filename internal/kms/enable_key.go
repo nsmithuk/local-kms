@@ -6,6 +6,7 @@ import (
 
 	awskms "github.com/aws/aws-sdk-go-v2/service/kms"
 	"github.com/aws/aws-sdk-go-v2/service/kms/types"
+	"github.com/nsmithuk/local-kms/internal/kms/cmk"
 	"github.com/nsmithuk/local-kms/internal/kms/data"
 	"github.com/nsmithuk/local-kms/internal/kms/kmserr"
 )
@@ -30,6 +31,11 @@ func (k KmsService) EnableKey(ctx context.Context, req awskms.EnableKeyInput) (*
 		return nil, []error{
 			kmserr.NewClient(kmserr.CauseKMSInvalidStateException, "%s is pending deletion.", key.GetArn()),
 		}
+	}
+
+	if key.GetMetadata().KeyState == types.KeyStatePendingImport ||
+		(key.GetMetadata().Origin == types.OriginTypeExternal && !cmk.HasImportedKeyMaterial(key)) {
+		return nil, []error{kmserr.NewClient(kmserr.CauseKMSInvalidStateException, "%s is pending import.", key.GetArn())}
 	}
 
 	key.GetMetadata().Enabled = true

@@ -12,25 +12,17 @@ import (
 )
 
 func (k KmsService) DeleteImportedKeyMaterial(ctx context.Context, req awskms.DeleteImportedKeyMaterialInput) (*awskms.DeleteImportedKeyMaterialOutput, []error) {
-	// We can apply to enabled and pending deleted.
-	key, err := k.getKeyWithState(req.KeyId, types.KeyStatePendingDeletion)
+	key, err := k.getKeyWithState(req.KeyId, types.KeyStatePendingDeletion, types.KeyStatePendingImport, types.KeyStateEnabled, types.KeyStateDisabled)
 	if err != nil {
-		key, err = k.getUsableKey(req.KeyId)
-		if err != nil {
-			return nil, []error{err}
-		}
+		return nil, []error{err}
 	}
 
-	//---
+	materialId := req.KeyMaterialId
+	if materialId == nil {
+		materialId = key.GetMetadata().CurrentKeyMaterialId
+	}
 
-	//symmetric, isSymmetric := key.(*cmk.SymmetricKey)
-	//if isSymmetric {
-	//
-	//}
-
-	//---
-
-	err = key.DeleteImportedKeyMaterial(req.KeyMaterialId)
+	err = key.DeleteImportedKeyMaterial(materialId)
 	if err != nil {
 		if errors.Is(err, cmk.ErrOperationNotSupported) {
 			return nil, []error{kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "Deleting imported material is not supported for this key")}
@@ -38,8 +30,8 @@ func (k KmsService) DeleteImportedKeyMaterial(ctx context.Context, req awskms.De
 		return nil, []error{err}
 	}
 
-	if key.GetMetadata().KeyState != types.KeyStatePendingDeletion {
-		key.GetMetadata().KeyState = types.KeyStatePendingImport
+	if _, isSymmetric := key.(*cmk.SymmetricKey); !isSymmetric {
+		cmk.MarkImportedMaterialDeleted(key)
 	}
 
 	//---
@@ -53,6 +45,6 @@ func (k KmsService) DeleteImportedKeyMaterial(ctx context.Context, req awskms.De
 
 	return &awskms.DeleteImportedKeyMaterialOutput{
 		KeyId:         aws.String(key.GetArn()),
-		KeyMaterialId: req.KeyMaterialId,
+		KeyMaterialId: materialId,
 	}, nil
 }

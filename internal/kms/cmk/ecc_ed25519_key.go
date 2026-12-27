@@ -5,6 +5,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/service/kms/types"
 	"github.com/nsmithuk/local-kms/internal/kms/kmserr"
@@ -75,20 +76,20 @@ func (k *Ed25519Key) ApplySeedingKeyMaterial(material SeedingKeyMaterial) error 
 	return nil
 }
 
-func (k *Ed25519Key) ApplyImportedKeyMaterial(material []byte, _ *string, _ types.ImportType) error {
+func (k *Ed25519Key) ApplyImportedKeyMaterial(material []byte, _ *string, _ types.ImportType, _ *time.Time) (*string, error) {
 	pk, err := x509.ParsePKCS8PrivateKey(material)
 	if err != nil {
-		return kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "Invalid key material")
+		return nil, kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "Invalid key material")
 	}
 
 	privateKey, ok := pk.(ed25519.PrivateKey)
 	if !ok {
-		return kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "Invalid key material")
+		return nil, kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "Invalid key material")
 	}
 	k.PrivateKey = privateKey
 	k.PublicKey = k.PrivateKey.Public().(ed25519.PublicKey)
 
-	return nil
+	return nil, nil
 }
 
 func (k *Ed25519Key) DeleteImportedKeyMaterial(*string) error {

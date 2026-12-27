@@ -97,7 +97,6 @@ func (k KmsService) Decrypt(ctx context.Context, req awskms.DecryptInput) (*awsk
 		"KeyUsage", metadata.KeyUsage,
 		"EncryptionAlgorithm", req.EncryptionAlgorithm,
 		//"KeyMaterialId", *metadata.CurrentKeyMaterialId, Only works for AES keys
-		"Plaintext", plaintext,
 	)
 
 	//---

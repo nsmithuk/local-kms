@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 
 	awskms "github.com/aws/aws-sdk-go-v2/service/kms"
-	jsoniter "github.com/json-iterator/go"
 	"github.com/nsmithuk/local-kms/internal/kms"
 	"github.com/nsmithuk/local-kms/internal/kms/kmserr"
 )
@@ -222,8 +221,8 @@ func buildDispatcher(kms *kms.KmsService) map[string]kmsHandler {
 			return kms.GetPublicKey(ctx, in)
 		},
 		"ImportKeyMaterial": func(ctx context.Context, body []byte) (any, []error) {
-			var in awskms.ImportKeyMaterialInput
-			if err := jsoniter.Unmarshal(body, &in); err != nil {
+			in, err := decodeImportKeyMaterial(body)
+			if err != nil {
 				return nil, []error{serializationError(err)}
 			}
 			return kms.ImportKeyMaterial(ctx, in)

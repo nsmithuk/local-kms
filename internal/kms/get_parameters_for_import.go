@@ -17,12 +17,9 @@ import (
 
 func (k KmsService) GetParametersForImport(ctx context.Context, req awskms.GetParametersForImportInput) (*awskms.GetParametersForImportOutput, []error) {
 
-	key, err := k.getKeyWithState(req.KeyId, types.KeyStatePendingImport)
+	key, err := k.getKeyWithState(req.KeyId, types.KeyStatePendingImport, types.KeyStateEnabled, types.KeyStateDisabled)
 	if err != nil {
-		key, err = k.getUsableKey(req.KeyId)
-		if err != nil {
-			return nil, []error{err}
-		}
+		return nil, []error{err}
 	}
 
 	validator := validation.Validator{}
