@@ -55,6 +55,7 @@ If a key in the seeding file already exists, it will not be overwritten or amend
 
 * **Database format** — v4 uses [PebbleDB](https://github.com/cockroachdb/pebble). Data stored by v3 cannot be read by v4 and must be re-created.
 * **Seed file format** — The seed file format has been redesigned (see below). v3 seed files are not compatible with v4. A seed file converter is planned for a future release.
+* **Symmetric ciphertext format** — Ciphertexts (including encrypted data keys) generated using v3 symmetric keys cannot be decrypted by v4, even when the same key material is seeded. Re-create these ciphertexts using v4 or decrypt them with v3 before migrating.
 
 ## Download
 
