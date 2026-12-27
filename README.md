@@ -85,7 +85,7 @@ docker run -p 8080:8080 \
 -e KMS_SEED_PATH=/seed.yaml \
 nsmithuk/local-kms:4
 ```
-Without `KMS_SEED_PATH`, no seeding takes place.
+Without `KMS_SEED_PATH`, no seeding takes place. If this variable is set and the seed file cannot be loaded or is invalid, Local KMS fails to start.
 
 ### Persisting data and Docker
 By default, the Docker image stores data in `/data`. Use a named volume to persist keys between container executions:
@@ -197,7 +197,7 @@ The `Metadata` block supports the following fields:
 - **KeyUsage**: The key usage. Required for asymmetric and HMAC keys; defaults to `ENCRYPT_DECRYPT` for symmetric keys.
 - **Description**: A free-text description. Optional.
 
-The `NextKeyRotation` field (AES keys only) enables automatic key rotation. Supply an ISO 8601 date for the next rotation. If the date is in the past, rotation occurs on first access.
+The `NextKeyRotation` field (AES keys only) enables automatic key rotation. Supply an ISO 8601 date for the next rotation. If the date is in the past, rotation occurs on first access. Subsequent rotations use a 365-day period.
 
 ```yaml
 Version: 2

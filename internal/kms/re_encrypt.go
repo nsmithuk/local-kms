@@ -5,6 +5,8 @@ import (
 	"log/slog"
 
 	awskms "github.com/aws/aws-sdk-go-v2/service/kms"
+	"github.com/aws/aws-sdk-go-v2/service/kms/types"
+	"github.com/nsmithuk/local-kms/internal/kms/cmk"
 )
 
 func (k KmsService) ReEncrypt(ctx context.Context, req awskms.ReEncryptInput) (*awskms.ReEncryptOutput, []error) {
@@ -34,35 +36,25 @@ func (k KmsService) ReEncrypt(ctx context.Context, req awskms.ReEncryptInput) (*
 		return nil, errs
 	}
 
-	//---
-
-	sourceKeyId, err := k.ResolveKeyArn(req.SourceKeyId)
-	if err != nil {
-		return nil, []error{err}
-	}
-	sourceKey, err := k.Db.LoadKey(sourceKeyId)
-	if err != nil {
-		return nil, []error{err}
-	}
-
-	destinationKeyId, err := k.ResolveKeyArn(req.DestinationKeyId)
-	if err != nil {
-		return nil, []error{err}
-	}
-	destinationKey, err := k.Db.LoadKey(destinationKeyId)
-	if err != nil {
-		return nil, []error{err}
+	// Use the actual operation results, not the optional request fields.
+	// EncryptOutput does not expose KeyMaterialId, so extract it from the
+	// ciphertext that was just produced, rather than reloading the key.
+	var destinationMaterialId *string
+	if encrypt.EncryptionAlgorithm == types.EncryptionAlgorithmSpecSymmetricDefault {
+		id, err := cmk.CiphertextBlob(encrypt.CiphertextBlob).MaterialId()
+		if err != nil {
+			return nil, []error{err}
+		}
+		destinationMaterialId = &id
 	}
 
 	return &awskms.ReEncryptOutput{
-		CiphertextBlob: encrypt.CiphertextBlob,
-
-		KeyId:                          destinationKey.GetMetadata().KeyId,
-		DestinationEncryptionAlgorithm: req.DestinationEncryptionAlgorithm,
-		DestinationKeyMaterialId:       destinationKey.GetMetadata().CurrentKeyMaterialId,
-
-		SourceKeyId:               sourceKey.GetMetadata().KeyId,
-		SourceEncryptionAlgorithm: req.SourceEncryptionAlgorithm,
-		SourceKeyMaterialId:       sourceKey.GetMetadata().CurrentKeyMaterialId,
+		CiphertextBlob:                 encrypt.CiphertextBlob,
+		KeyId:                          encrypt.KeyId,
+		DestinationEncryptionAlgorithm: encrypt.EncryptionAlgorithm,
+		DestinationKeyMaterialId:       destinationMaterialId,
+		SourceKeyId:                    decrypt.KeyId,
+		SourceEncryptionAlgorithm:      decrypt.EncryptionAlgorithm,
+		SourceKeyMaterialId:            decrypt.KeyMaterialId,
 	}, nil
 }

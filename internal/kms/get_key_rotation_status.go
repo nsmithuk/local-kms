@@ -3,7 +3,9 @@ package kms
 import (
 	"context"
 	"errors"
+	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	awskms "github.com/aws/aws-sdk-go-v2/service/kms"
 	"github.com/aws/aws-sdk-go-v2/service/kms/types"
 	"github.com/nsmithuk/local-kms/internal/kms/cmk"
@@ -42,12 +44,16 @@ func (k KmsService) GetKeyRotationStatus(ctx context.Context, req awskms.GetKeyR
 
 	keyRotationEnabled := symmetricKey.RotationPeriodInDays > 0
 	var rotationPeriod *int32
+	var nextRotation *time.Time
 	if keyRotationEnabled {
 		rotationPeriod = &symmetricKey.RotationPeriodInDays
+		nextRotation = &symmetricKey.NextKeyRotation
 	}
 
 	return &awskms.GetKeyRotationStatusOutput{
+		KeyId:                aws.String(key.GetArn()),
 		KeyRotationEnabled:   keyRotationEnabled,
+		NextRotationDate:     nextRotation,
 		RotationPeriodInDays: rotationPeriod,
 	}, nil
 }

@@ -29,7 +29,7 @@ func (k KmsService) EnableKeyRotation(ctx context.Context, req awskms.EnableKeyR
 		}
 	}
 
-	rotationPeriodInDays := int32(365)
+	rotationPeriodInDays := cmk.DefaultRotationPeriodInDays
 	if req.RotationPeriodInDays != nil {
 		if *req.RotationPeriodInDays < 1 {
 			return nil, []error{

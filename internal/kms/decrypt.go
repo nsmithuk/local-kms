@@ -96,15 +96,25 @@ func (k KmsService) Decrypt(ctx context.Context, req awskms.DecryptInput) (*awsk
 		"KeySpec", metadata.KeySpec,
 		"KeyUsage", metadata.KeyUsage,
 		"EncryptionAlgorithm", req.EncryptionAlgorithm,
-		//"KeyMaterialId", *metadata.CurrentKeyMaterialId, Only works for AES keys
 	)
 
 	//---
+
+	// The ciphertext may have been encrypted before a rotation. Report the
+	// material actually used to decrypt it, not the current backing key.
+	var materialId *string
+	if metadata.KeySpec == types.KeySpecSymmetricDefault {
+		id, err := ctb.MaterialId()
+		if err != nil {
+			return nil, []error{kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "Invalid ciphertext")}
+		}
+		materialId = &id
+	}
 
 	return &awskms.DecryptOutput{
 		KeyId:               &keyId,
 		Plaintext:           plaintext,
 		EncryptionAlgorithm: req.EncryptionAlgorithm,
-		KeyMaterialId:       metadata.CurrentKeyMaterialId,
+		KeyMaterialId:       materialId,
 	}, nil
 }

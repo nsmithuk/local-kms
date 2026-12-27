@@ -108,8 +108,12 @@ func main() {
 		)
 
 		seeder := seed.NewSeeder(kmsService)
-		_ = seeder.Seed(seedPath)
-		seeder = nil
+		if err := seeder.Seed(seedPath); err != nil {
+			// Fatal exits bypass deferred cleanup.
+			_ = kmsService.Close()
+			slog.Error("Seeding failed", "error", err)
+			os.Exit(1)
+		}
 	}
 
 	//---

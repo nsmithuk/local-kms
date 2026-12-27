@@ -12,6 +12,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+const DefaultRotationPeriodInDays int32 = 365
+
 type SymmetricBackingKey struct {
 	ParentKeyIdDigest [8]byte
 	Material          [32]byte
@@ -98,7 +100,7 @@ func (k *SymmetricKey) ApplySeedingKeyMaterial(material SeedingKeyMaterial) erro
 			return err
 		}
 		if len(keyBytes) != 32 {
-			return fmt.Errorf("BackingKey %s is not a valid SymmetricKey - it must be exactly 32 bytes", backingKey)
+			return fmt.Errorf("BackingKey must be exactly 32 bytes (got %d)", len(keyBytes))
 		}
 
 		var keyArr [32]byte
@@ -335,18 +337,19 @@ func (k *SymmetricKey) RotateKeyOnDemand() error {
 }
 
 func (k *SymmetricKey) RotateIfNeeded() bool {
-
-	if k.RotationPeriodInDays > 0 && k.NextKeyRotation.Before(time.Now()) {
-
-		_ = k.ApplyNewKeyMaterial()
-		k.NextKeyRotation = time.Now().AddDate(0, 0, int(k.RotationPeriodInDays))
-
-		// The key did rotate
-		return true
+	// Automatic rotation is suspended while the key is disabled or pending deletion.
+	if k.Metadata.Origin != types.OriginTypeAwsKms || k.Metadata.KeyState != types.KeyStateEnabled || k.RotationPeriodInDays <= 0 {
+		return false
 	}
 
-	// The key did not rotate
-	return false
+	now := time.Now()
+	if now.Before(k.NextKeyRotation) {
+		return false
+	}
+
+	_ = k.ApplyNewKeyMaterial()
+	k.NextKeyRotation = now.AddDate(0, 0, int(k.RotationPeriodInDays))
+	return true
 }
 
 func (k *SymmetricKey) ListKeyRotations(types.IncludeKeyMaterial) []types.RotationsListEntry {
