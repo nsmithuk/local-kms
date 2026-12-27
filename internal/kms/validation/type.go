@@ -2,6 +2,7 @@ package validation
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -30,14 +31,21 @@ func ValidateEnum[T Enum[T]](value T, fieldName string) error {
 	sort.Strings(values)
 	sortedOptions := "[" + strings.Join(values, ", ") + "]"
 
-	return kmserr.New(
-		kmserr.TypeValidation,
-		kmserr.CauseUnsupportedOperationException,
-		fmt.Sprintf(
-			"Value '%v' at '%s' failed to satisfy constraint: Member must satisfy enum value set: %s",
-			value,
-			fieldName,
-			sortedOptions,
-		),
+	return kmserr.NewValidation(
+		"Value '%v' at '%s' failed to satisfy constraint: Member must satisfy enum value set: %s",
+		value, fieldName, sortedOptions,
 	)
+}
+
+// ValidateKeyAlgorithm distinguishes an unknown enum value from a known
+// algorithm that this particular key cannot use.
+func ValidateKeyAlgorithm[T Enum[T]](value T, fieldName string, supported []T) error {
+	if err := ValidateEnum(value, fieldName); err != nil {
+		return err
+	}
+	if !slices.Contains(supported, value) {
+		return kmserr.NewClient(kmserr.CauseInvalidKeyUsageException,
+			"%s %v is not supported for this key", fieldName, value)
+	}
+	return nil
 }

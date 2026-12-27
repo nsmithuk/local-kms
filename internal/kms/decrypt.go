@@ -3,9 +3,7 @@ package kms
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
-	"slices"
 
 	awskms "github.com/aws/aws-sdk-go-v2/service/kms"
 	"github.com/aws/aws-sdk-go-v2/service/kms/types"
@@ -38,6 +36,10 @@ func (k KmsService) Decrypt(ctx context.Context, req awskms.DecryptInput) (*awsk
 		return nil, validationErrors
 	}
 
+	if req.KeyId == nil {
+		return nil, []error{kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "Invalid ciphertext")}
+	}
+
 	// ---
 
 	key, err := k.getUsableKey(req.KeyId)
@@ -49,7 +51,7 @@ func (k KmsService) Decrypt(ctx context.Context, req awskms.DecryptInput) (*awsk
 
 	if len(ctbKeyId) > 0 && ctbKeyId != keyId {
 		// If we have a supplied key, and one from metadata, they must match.
-		return nil, []error{fmt.Errorf("KeyId '%s' does not match the key within the CiphertextBlob metadata", *req.KeyId)}
+		return nil, []error{kmserr.NewClient(kmserr.CauseIncorrectKeyException, "KeyId '%s' does not match the key within the CiphertextBlob metadata", *req.KeyId)}
 	}
 
 	metadata := key.GetMetadata()
@@ -61,20 +63,17 @@ func (k KmsService) Decrypt(ctx context.Context, req awskms.DecryptInput) (*awsk
 	}
 
 	if err = validator.RequiredString(string(req.EncryptionAlgorithm), "EncryptionAlgorithm"); err != nil {
-		validationErrors = append(validationErrors, err)
+		return nil, []error{err}
 	}
-
-	if metadata.EncryptionAlgorithms == nil || !slices.Contains(metadata.EncryptionAlgorithms, req.EncryptionAlgorithm) {
-		return nil, []error{
-			kmserr.NewValidation(kmserr.CauseValidationError, "encryption algorithm %s is not supported for this key type", req.EncryptionAlgorithm),
-		}
+	if err = validation.ValidateKeyAlgorithm(req.EncryptionAlgorithm, "EncryptionAlgorithm", metadata.EncryptionAlgorithms); err != nil {
+		return nil, []error{err}
 	}
 
 	//---
 
 	if key.GetMetadata().KeySpec != types.KeySpecSymmetricDefault && req.EncryptionContext != nil {
 		return nil, []error{
-			kmserr.NewValidation(kmserr.CauseValidationError, "encryption context is not supported for this key type", req.EncryptionContext),
+			kmserr.NewValidation("encryption context is not supported for this key type"),
 		}
 	}
 
@@ -84,7 +83,7 @@ func (k KmsService) Decrypt(ctx context.Context, req awskms.DecryptInput) (*awsk
 	if err != nil {
 		if errors.Is(err, cmk.ErrOperationNotSupported) {
 			return nil, []error{
-				kmserr.NewValidation(kmserr.CauseUnsupportedOperationException, "Decrypt not supported with KeySpec %s", metadata.KeySpec),
+				kmserr.NewClient(kmserr.CauseInvalidKeyUsageException, "Decrypt not supported with KeySpec %s", metadata.KeySpec),
 			}
 		}
 		return nil, []error{err}

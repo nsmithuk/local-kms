@@ -3,7 +3,6 @@ package kms
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	awskms "github.com/aws/aws-sdk-go-v2/service/kms"
 	"github.com/nsmithuk/local-kms/internal/kms/data"
@@ -17,7 +16,7 @@ func (k KmsService) ListKeyPolicies(ctx context.Context, req awskms.ListKeyPolic
 
 		if limit < 1 || limit > 1000 {
 			return nil, []error{
-				kmserr.NewValidation(kmserr.CauseValidationError, "Value '%d' at 'limit' failed to satisfy "+
+				kmserr.NewValidation("Value '%d' at 'limit' failed to satisfy "+
 					"constraint: Minimum value of 1. Maximum value of 1000.", limit),
 			}
 		}
@@ -32,7 +31,7 @@ func (k KmsService) ListKeyPolicies(ctx context.Context, req awskms.ListKeyPolic
 	if err != nil {
 		if errors.Is(err, data.ErrKeyNotFound) {
 			return nil, []error{
-				kmserr.NewValidation(kmserr.CauseNotFoundException, "A key with the arn %s does not exists", keyId),
+				kmserr.NewClient(kmserr.CauseNotFoundException, "A key with the arn %s does not exists", keyId),
 			}
 		}
 		return nil, []error{err}
@@ -47,7 +46,7 @@ func (k KmsService) ListKeyPolicies(ctx context.Context, req awskms.ListKeyPolic
 	}
 
 	if marker != nil && *marker != "default" {
-		return nil, []error{fmt.Errorf("%w: %s", data.ErrInvalidMarker, *marker)}
+		return nil, []error{kmserr.NewClient(kmserr.CauseInvalidMarkerException, "Invalid marker")}
 	}
 
 	if marker != nil && *marker == "default" {

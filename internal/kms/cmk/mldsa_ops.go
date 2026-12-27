@@ -2,10 +2,10 @@ package cmk
 
 import (
 	"crypto/rand"
-	"fmt"
 
 	"github.com/aws/aws-sdk-go-v2/service/kms/types"
 	"github.com/nsmithuk/local-kms/internal/kms/cmk/x509mldsa"
+	"github.com/nsmithuk/local-kms/internal/kms/kmserr"
 )
 
 //---------------------------------------------
@@ -26,7 +26,7 @@ func (k *MlDsaKey) Sign(message []byte, algorithm types.SigningAlgorithmSpec, me
 	}
 
 	if algorithm != types.SigningAlgorithmSpecMlDsaShake256 {
-		return nil, fmt.Errorf("unsupported signing algorithm: %s", algorithm)
+		return nil, kmserr.NewClient(kmserr.CauseInvalidKeyUsageException, "unsupported signing algorithm: %s", algorithm)
 	}
 
 	sk, err := k.PrivateKey()
@@ -40,7 +40,7 @@ func (k *MlDsaKey) Sign(message []byte, algorithm types.SigningAlgorithmSpec, me
 	case types.MessageTypeRaw:
 		return sk.Sign(rand.Reader, message, nil)
 	default:
-		return nil, fmt.Errorf("unsupported message type: %s", messageType)
+		return nil, kmserr.NewValidation("unsupported message type: %s", messageType)
 	}
 
 }
@@ -51,7 +51,7 @@ func (k *MlDsaKey) Verify(message []byte, algorithm types.SigningAlgorithmSpec, 
 	}
 
 	if algorithm != types.SigningAlgorithmSpecMlDsaShake256 {
-		return false, fmt.Errorf("unsupported signing algorithm: %s", algorithm)
+		return false, kmserr.NewClient(kmserr.CauseInvalidKeyUsageException, "unsupported signing algorithm: %s", algorithm)
 	}
 
 	sk, err := k.PrivateKey()
@@ -65,6 +65,6 @@ func (k *MlDsaKey) Verify(message []byte, algorithm types.SigningAlgorithmSpec, 
 	case types.MessageTypeRaw:
 		return sk.PublicKey().Verify(message, signature), nil
 	default:
-		return false, fmt.Errorf("unsupported message type: %s", messageType)
+		return false, kmserr.NewValidation("unsupported message type: %s", messageType)
 	}
 }

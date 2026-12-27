@@ -21,7 +21,7 @@ func (k KmsService) GetKeyPolicy(ctx context.Context, req awskms.GetKeyPolicyInp
 	}
 	if policyName != "default" {
 		return nil, []error{
-			kmserr.NewValidation(kmserr.CauseValidationError, "PolicyName must be default"),
+			kmserr.NewValidation("PolicyName must be default"),
 		}
 	}
 
@@ -29,7 +29,7 @@ func (k KmsService) GetKeyPolicy(ctx context.Context, req awskms.GetKeyPolicyInp
 	if err != nil {
 		if errors.Is(err, data.ErrKeyNotFound) {
 			return nil, []error{
-				kmserr.NewValidation(kmserr.CauseNotFoundException, "A key with the arn %s does not exists", keyId),
+				kmserr.NewClient(kmserr.CauseNotFoundException, "A key with the arn %s does not exists", keyId),
 			}
 		}
 		return nil, []error{err}

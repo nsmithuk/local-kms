@@ -27,9 +27,9 @@ func NewEd25519Key(metadata types.KeyMetadata, policy string) (*Ed25519Key, erro
 		}
 
 	case "":
-		return nil, kmserr.NewValidation(kmserr.CauseValidationError, "You must specify a KeyUsage value when KeySpec is %s", metadata.KeySpec)
+		return nil, kmserr.NewValidation("You must specify a KeyUsage value when KeySpec is %s", metadata.KeySpec)
 	default:
-		return nil, kmserr.NewValidation(kmserr.CauseUnsupportedOperationException, "KeyUsage %s is not compatible with KeySpec %s", metadata.KeyUsage, metadata.KeySpec)
+		return nil, kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "KeyUsage %s is not compatible with KeySpec %s", metadata.KeyUsage, metadata.KeySpec)
 	}
 
 	return &Ed25519Key{
@@ -78,10 +78,14 @@ func (k *Ed25519Key) ApplySeedingKeyMaterial(material SeedingKeyMaterial) error 
 func (k *Ed25519Key) ApplyImportedKeyMaterial(material []byte, _ *string, _ types.ImportType) error {
 	pk, err := x509.ParsePKCS8PrivateKey(material)
 	if err != nil {
-		return err
+		return kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "Invalid key material")
 	}
 
-	k.PrivateKey = pk.(ed25519.PrivateKey)
+	privateKey, ok := pk.(ed25519.PrivateKey)
+	if !ok {
+		return kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "Invalid key material")
+	}
+	k.PrivateKey = privateKey
 	k.PublicKey = k.PrivateKey.Public().(ed25519.PublicKey)
 
 	return nil
@@ -90,7 +94,7 @@ func (k *Ed25519Key) ApplyImportedKeyMaterial(material []byte, _ *string, _ type
 func (k *Ed25519Key) DeleteImportedKeyMaterial(*string) error {
 	metadata := k.GetMetadata()
 	if metadata.Origin != types.OriginTypeExternal {
-		return fmt.Errorf("Cannot delete key that is not an external key")
+		return kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "Cannot delete key that is not an external key")
 	}
 
 	k.PrivateKey = nil

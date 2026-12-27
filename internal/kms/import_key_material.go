@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha3"
 	"crypto/subtle"
-	"errors"
 	"log/slog"
 	"time"
 
@@ -28,17 +27,17 @@ func (k KmsService) ImportKeyMaterial(ctx context.Context, req awskms.ImportKeyM
 	if req.ExpirationModel == types.ExpirationModelTypeKeyMaterialExpires {
 		if req.ValidTo == nil {
 			return nil, []error{
-				kmserr.NewValidation(kmserr.CauseValidationError, "Value at 'validTo' failed to satisfy constraint: Member must not be null when ExpirationModel is KEY_MATERIAL_EXPIRES"),
+				kmserr.NewValidation("Value at 'validTo' failed to satisfy constraint: Member must not be null when ExpirationModel is KEY_MATERIAL_EXPIRES"),
 			}
 		}
 		if !time.Now().Before(*req.ValidTo) {
 			return nil, []error{
-				kmserr.NewValidation(kmserr.CauseValidationError, "Value at 'validTo' failed to satisfy constraint: Member must be in the future"),
+				kmserr.NewValidation("Value at 'validTo' failed to satisfy constraint: Member must be in the future"),
 			}
 		}
 	} else if req.ValidTo != nil {
 		return nil, []error{
-			kmserr.NewValidation(kmserr.CauseValidationError, "Value at 'validTo' failed to satisfy constraint: Member must be null when ExpirationModel is KEY_MATERIAL_DOES_NOT_EXPIRE"),
+			kmserr.NewValidation("Value at 'validTo' failed to satisfy constraint: Member must be null when ExpirationModel is KEY_MATERIAL_DOES_NOT_EXPIRE"),
 		}
 	}
 
@@ -51,7 +50,7 @@ func (k KmsService) ImportKeyMaterial(ctx context.Context, req awskms.ImportKeyM
 
 	if len(req.EncryptedKeyMaterial) == 0 {
 		return nil, []error{
-			errors.New("missing keymaterial"),
+			kmserr.NewValidation("EncryptedKeyMaterial is a required field"),
 		}
 	}
 
@@ -66,14 +65,17 @@ func (k KmsService) ImportKeyMaterial(ctx context.Context, req awskms.ImportKeyM
 	params := key.GetParametersForImport()
 	if params == nil {
 		return nil, []error{
-			kmserr.NewValidation(kmserr.CauseKMSInvalidStateException, "key is not in a state to support importing material"),
+			kmserr.NewClient(kmserr.CauseInvalidImportTokenException, "Invalid import token"),
 		}
 	}
 
 	if subtle.ConstantTimeCompare(params.ImportToken, req.ImportToken) == 0 {
 		return nil, []error{
-			kmserr.NewValidation(kmserr.CauseInvalidImportTokenException, "key is not in a state to support importing material"),
+			kmserr.NewClient(kmserr.CauseInvalidImportTokenException, "Invalid import token"),
 		}
+	}
+	if !time.Now().Before(params.ParametersValidTo) {
+		return nil, []error{kmserr.NewClient(kmserr.CauseExpiredImportTokenException, "Import token has expired")}
 	}
 
 	//---
@@ -93,7 +95,7 @@ func (k KmsService) ImportKeyMaterial(ctx context.Context, req awskms.ImportKeyM
 
 		if key.GetLastImportDigest() != nil && !bytes.Equal(key.GetLastImportDigest(), digest) {
 			return nil, []error{
-				kmserr.NewValidation(kmserr.CauseIncorrectKeyMaterialException, "Imported key material did not match expected digest"),
+				kmserr.NewClient(kmserr.CauseIncorrectKeyMaterialException, "Imported key material did not match expected digest"),
 			}
 		}
 	}

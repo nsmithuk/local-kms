@@ -10,6 +10,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/service/kms/types"
 	"github.com/nsmithuk/local-kms/internal/kms/cmk/wrapping"
+	"github.com/nsmithuk/local-kms/internal/kms/kmserr"
 )
 
 type ParametersForImport struct {
@@ -27,20 +28,28 @@ func (p *ParametersForImport) UnwrapKeyMaterial(ciphertext []byte) ([]byte, erro
 	case types.AlgorithmSpecRsaAesKeyWrapSha256:
 		return p.unwrapAesKeyMaterial(ciphertext, &rsa.OAEPOptions{Hash: crypto.SHA256})
 	case types.AlgorithmSpecRsaesOaepSha1:
-		return p.PrivateKey.Decrypt(rand.Reader, ciphertext, &rsa.OAEPOptions{Hash: crypto.SHA1})
+		return p.decryptWrappedMaterial(ciphertext, &rsa.OAEPOptions{Hash: crypto.SHA1})
 	case types.AlgorithmSpecRsaesOaepSha256:
-		return p.PrivateKey.Decrypt(rand.Reader, ciphertext, &rsa.OAEPOptions{Hash: crypto.SHA256})
+		return p.decryptWrappedMaterial(ciphertext, &rsa.OAEPOptions{Hash: crypto.SHA256})
 	case types.AlgorithmSpecRsaesPkcs1V15:
-		return p.PrivateKey.Decrypt(rand.Reader, ciphertext, &rsa.PKCS1v15DecryptOptions{})
+		return p.decryptWrappedMaterial(ciphertext, &rsa.PKCS1v15DecryptOptions{})
 	}
 
 	return nil, fmt.Errorf("unsupported wrappingAlgorithm: %s", p.WrappingAlgorithm)
 }
 
+func (p *ParametersForImport) decryptWrappedMaterial(ciphertext []byte, opts crypto.DecrypterOpts) ([]byte, error) {
+	plaintext, err := p.PrivateKey.Decrypt(rand.Reader, ciphertext, opts)
+	if errors.Is(err, rsa.ErrDecryption) {
+		return nil, kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "Invalid encrypted key material")
+	}
+	return plaintext, err
+}
+
 func (p *ParametersForImport) unwrapAesKeyMaterial(ciphertext []byte, decrypterOps crypto.DecrypterOpts) ([]byte, error) {
 	rsaKeyBytes := p.PrivateKey.Size()
 	if len(ciphertext) <= rsaKeyBytes {
-		return nil, errors.New("ciphertext too short")
+		return nil, kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "Invalid encrypted key material")
 	}
 
 	encryptedKEK := ciphertext[:rsaKeyBytes]
@@ -49,7 +58,7 @@ func (p *ParametersForImport) unwrapAesKeyMaterial(ciphertext []byte, decrypterO
 	//---
 
 	// Unencrypted KEK
-	kek, err := p.PrivateKey.Decrypt(rand.Reader, encryptedKEK, decrypterOps)
+	kek, err := p.decryptWrappedMaterial(encryptedKEK, decrypterOps)
 	if err != nil {
 		return nil, err
 	}
@@ -57,13 +66,13 @@ func (p *ParametersForImport) unwrapAesKeyMaterial(ciphertext []byte, decrypterO
 	//---
 
 	if len(kek) != 32 {
-		return nil, fmt.Errorf("invalid KEK length: %d. Keys must be 256 bit", len(kek))
+		return nil, kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "Invalid encrypted key material")
 	}
 
 	// Unwraps and decrypts
 	plaintext, err := wrapping.AesKeyUnwrapWithPadding(kek, wrappedKeyMaterial)
 	if err != nil {
-		return nil, fmt.Errorf("unwrap key material: %w", err)
+		return nil, kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "Invalid encrypted key material")
 	}
 
 	return plaintext, nil

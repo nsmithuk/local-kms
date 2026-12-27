@@ -22,7 +22,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: nsmithuk/local-kms-tests
-          ref: dev
+          ref: main
           path: tests
 
       - name: Set up Python

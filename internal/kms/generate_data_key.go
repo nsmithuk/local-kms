@@ -38,14 +38,14 @@ func (k KmsService) GenerateDataKey(ctx context.Context, req awskms.GenerateData
 	numberOfBytes := int32(0)
 	if req.NumberOfBytes != nil {
 		numberOfBytes = *req.NumberOfBytes
-		if numberOfBytes == 0 {
-			validationErrors = append(validationErrors, kmserr.NewValidation(kmserr.CauseValidationError, "number of bytes must be greater than zero"))
+		if numberOfBytes < 1 {
+			validationErrors = append(validationErrors, kmserr.NewValidation("number of bytes must be greater than zero"))
 		} else if numberOfBytes > 1024 {
-			validationErrors = append(validationErrors, kmserr.NewValidation(kmserr.CauseValidationError, "number of bytes must be less than or equal to 1024"))
+			validationErrors = append(validationErrors, kmserr.NewValidation("number of bytes must be less than or equal to 1024"))
 		}
 
 		if len(req.KeySpec) > 0 {
-			validationErrors = append(validationErrors, kmserr.NewValidation(kmserr.CauseValidationError, "keySpec cannot be used with NumberOfBytes"))
+			validationErrors = append(validationErrors, kmserr.NewValidation("keySpec cannot be used with NumberOfBytes"))
 		}
 	} else {
 		err := validator.DataKeySpec(req.KeySpec)
@@ -58,7 +58,7 @@ func (k KmsService) GenerateDataKey(ctx context.Context, req awskms.GenerateData
 		case types.DataKeySpecAes256:
 			numberOfBytes = 256 / 8
 		default:
-			validationErrors = append(validationErrors, kmserr.NewValidation(kmserr.CauseValidationError, "keySpec must be one of AES_256 | AES_128"))
+			validationErrors = append(validationErrors, kmserr.NewValidation("keySpec must be one of AES_256 | AES_128"))
 		}
 	}
 
@@ -75,7 +75,7 @@ func (k KmsService) GenerateDataKey(ctx context.Context, req awskms.GenerateData
 
 	if key.GetKeyType() != cmk.TypeSymmetricKey {
 		return nil, []error{
-			kmserr.NewValidation(kmserr.CauseValidationError, "keyspec must be %s", types.KeySpecSymmetricDefault),
+			kmserr.NewClient(kmserr.CauseInvalidKeyUsageException, "keyspec must be %s", types.KeySpecSymmetricDefault),
 		}
 	}
 

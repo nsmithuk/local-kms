@@ -69,7 +69,7 @@ func NewSymmetricKey(metadata types.KeyMetadata, policy string) (*SymmetricKey, 
 		}
 
 	default:
-		return nil, kmserr.NewValidation(kmserr.CauseUnsupportedOperationException, "KeyUsage %s is not compatible with KeySpec %s", metadata.KeyUsage, metadata.KeySpec)
+		return nil, kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "KeyUsage %s is not compatible with KeySpec %s", metadata.KeyUsage, metadata.KeySpec)
 	}
 
 	//---
@@ -122,10 +122,10 @@ func (k *SymmetricKey) ApplySeedingKeyMaterial(material SeedingKeyMaterial) erro
 
 func (k *SymmetricKey) ApplyImportedKeyMaterial(material []byte, materialId *string, importType types.ImportType) error {
 	if k.GetMetadata().Origin != types.OriginTypeExternal {
-		return fmt.Errorf("Cannot import key that is not an external key")
+		return kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "Cannot import key that is not an external key")
 	}
 	if len(material) != 32 {
-		return fmt.Errorf("material must be exactly 32 bytes")
+		return kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "material must be exactly 32 bytes")
 	}
 
 	var keyArr [32]byte
@@ -138,7 +138,7 @@ func (k *SymmetricKey) ApplyImportedKeyMaterial(material []byte, materialId *str
 	case types.ImportTypeNewKeyMaterial:
 		// For NEW material, callers must not specify KeyMaterialId.
 		if materialId != nil && *materialId != "" {
-			return fmt.Errorf("KeyMaterialId must not be specified for NEW_KEY_MATERIAL")
+			return kmserr.NewValidation("KeyMaterialId must not be specified for NEW_KEY_MATERIAL")
 		}
 
 		// First-ever import becomes current immediately.
@@ -150,12 +150,12 @@ func (k *SymmetricKey) ApplyImportedKeyMaterial(material []byte, materialId *str
 
 		// Otherwise, stage as pending (only one pending at a time).
 		if k.PendingKey != nil {
-			return fmt.Errorf("key already has pending imported key material")
+			return kmserr.NewClient(kmserr.CauseKMSInvalidStateException, "key already has pending imported key material")
 		}
 
 		// Optional: prevent importing the same bytes as the current material as "new".
 		if k.Metadata.CurrentKeyMaterialId != nil && *k.Metadata.CurrentKeyMaterialId == newMaterialId {
-			return fmt.Errorf("cannot import NEW_KEY_MATERIAL: material already current")
+			return kmserr.NewClient(kmserr.CauseIncorrectKeyMaterialException, "cannot import NEW_KEY_MATERIAL: material already current")
 		}
 
 		k.PendingKey = &key
@@ -163,17 +163,17 @@ func (k *SymmetricKey) ApplyImportedKeyMaterial(material []byte, materialId *str
 	case types.ImportTypeExistingKeyMaterial:
 		// EXISTING requires a KeyMaterialId and it must match the computed ID.
 		if materialId == nil || *materialId == "" {
-			return fmt.Errorf("KeyMaterialId is required for EXISTING_KEY_MATERIAL")
+			return kmserr.NewValidation("KeyMaterialId is required for EXISTING_KEY_MATERIAL")
 		}
 		if newMaterialId != *materialId {
-			return fmt.Errorf("KeyMaterialId mismatch: computed %s does not match provided %s", newMaterialId, *materialId)
+			return kmserr.NewClient(kmserr.CauseIncorrectKeyMaterialException, "KeyMaterialId mismatch: computed %s does not match provided %s", newMaterialId, *materialId)
 		}
 
 		// Must be a previously-known material id (active or deleted).
 		_, inActive := k.BackingKeys[*materialId]
 		_, inDeleted := k.PreviousBackingKeys[*materialId]
 		if !inActive && !inDeleted {
-			return fmt.Errorf("materialId %s does not exist for this key", *materialId)
+			return kmserr.NewClient(kmserr.CauseIncorrectKeyMaterialException, "materialId %s does not exist for this key", *materialId)
 		}
 
 		// Re-import restores the material bytes.
@@ -185,7 +185,7 @@ func (k *SymmetricKey) ApplyImportedKeyMaterial(material []byte, materialId *str
 		k.Metadata.CurrentKeyMaterialId = materialId
 
 	default:
-		return fmt.Errorf("unsupported ImportType %s", importType)
+		return kmserr.NewValidation("unsupported ImportType %s", importType)
 	}
 
 	return nil
@@ -194,7 +194,7 @@ func (k *SymmetricKey) ApplyImportedKeyMaterial(material []byte, materialId *str
 func (k *SymmetricKey) DeleteImportedKeyMaterial(passedMaterialId *string) error {
 	metadata := k.GetMetadata()
 	if metadata.Origin != types.OriginTypeExternal {
-		return fmt.Errorf("Cannot delete key that is not an external key")
+		return kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "Cannot delete key that is not an external key")
 	}
 
 	if k.PreviousBackingKeys == nil {
@@ -227,7 +227,7 @@ func (k *SymmetricKey) DeleteImportedKeyMaterial(passedMaterialId *string) error
 
 func (k *SymmetricKey) RotateKeyOnDemand() error {
 	if k.ManualKeyRotations >= 25 {
-		return kmserr.NewValidation(kmserr.CauseLimitExceededException, "key has already rotated 25 times")
+		return kmserr.NewClient(kmserr.CauseLimitExceededException, "key has already rotated 25 times")
 	}
 
 	if k.PendingKey != nil {

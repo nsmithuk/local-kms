@@ -43,7 +43,7 @@ func (k KmsService) CreateAlias(ctx context.Context, req awskms.CreateAliasInput
 	if err != nil {
 		if errors.Is(err, data.ErrKeyNotFound) {
 			return nil, []error{
-				kmserr.NewValidation(kmserr.CauseNotFoundException, "Key %s not found.", targetKeyArn),
+				kmserr.NewClient(kmserr.CauseNotFoundException, "Key %s not found.", targetKeyArn),
 			}
 		}
 		return nil, []error{err}
@@ -51,7 +51,7 @@ func (k KmsService) CreateAlias(ctx context.Context, req awskms.CreateAliasInput
 
 	if key.IsPendingDeletion() {
 		return nil, []error{
-			kmserr.NewValidation(kmserr.CauseKMSInvalidStateException, "%s is pending deletion.", key.GetArn()),
+			kmserr.NewClient(kmserr.CauseKMSInvalidStateException, "%s is pending deletion.", key.GetArn()),
 		}
 	}
 
@@ -60,7 +60,7 @@ func (k KmsService) CreateAlias(ctx context.Context, req awskms.CreateAliasInput
 	aliasArn := k.ArnPrefix() + "alias/" + strings.TrimPrefix(*req.AliasName, "alias/")
 	if _, err := k.Db.LoadAlias(aliasArn); err == nil {
 		return nil, []error{
-			kmserr.NewValidation(kmserr.CauseAlreadyExistsException, "An alias with the name %s already exists", *req.AliasName),
+			kmserr.NewClient(kmserr.CauseAlreadyExistsException, "An alias with the name %s already exists", *req.AliasName),
 		}
 	} else if !errors.Is(err, data.ErrAliasNotFound) {
 		return nil, []error{err}

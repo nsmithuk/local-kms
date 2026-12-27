@@ -3,12 +3,10 @@ package kms
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 
 	awskms "github.com/aws/aws-sdk-go-v2/service/kms"
 	"github.com/nsmithuk/local-kms/internal/kms/cmk"
-	"github.com/nsmithuk/local-kms/internal/kms/data"
 	"github.com/nsmithuk/local-kms/internal/kms/kmserr"
 	"github.com/nsmithuk/local-kms/internal/kms/validation"
 )
@@ -17,10 +15,7 @@ func (k KmsService) DeriveSharedSecret(ctx context.Context, req awskms.DeriveSha
 	validator := validation.Validator{}
 	validationErrors := make([]error, 0)
 
-	keyId, err := k.ResolveKeyArn(req.KeyId)
-	if err != nil {
-		validationErrors = append(validationErrors, err)
-	}
+	var err error
 
 	if err = validator.RequiredPointer(req.PublicKey, "PublicKey"); err != nil {
 		validationErrors = append(validationErrors, err)
@@ -31,7 +26,7 @@ func (k KmsService) DeriveSharedSecret(ctx context.Context, req awskms.DeriveSha
 	}
 
 	if req.Recipient != nil {
-		validationErrors = append(validationErrors, fmt.Errorf("recipient is not yet supported in local kms"))
+		validationErrors = append(validationErrors, kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "recipient is not yet supported in local kms"))
 	}
 
 	if len(validationErrors) > 0 {
@@ -40,13 +35,12 @@ func (k KmsService) DeriveSharedSecret(ctx context.Context, req awskms.DeriveSha
 
 	// ---
 
-	key, err := k.Db.LoadKey(keyId)
+	key, err := k.getUsableKey(req.KeyId)
 	if err != nil {
-		if errors.Is(err, data.ErrKeyNotFound) {
-			return nil, []error{
-				kmserr.NewValidation(kmserr.CauseNotFoundException, "A key with the arn %s does not exists", keyId),
-			}
-		}
+		return nil, []error{err}
+	}
+	keyId := key.GetArn()
+	if err = validation.ValidateKeyAlgorithm(req.KeyAgreementAlgorithm, "KeyAgreementAlgorithm", key.GetMetadata().KeyAgreementAlgorithms); err != nil {
 		return nil, []error{err}
 	}
 
@@ -58,7 +52,7 @@ func (k KmsService) DeriveSharedSecret(ctx context.Context, req awskms.DeriveSha
 	if err != nil {
 		if errors.Is(err, cmk.ErrOperationNotSupported) {
 			return nil, []error{
-				kmserr.NewValidation(kmserr.CauseUnsupportedOperationException, "DeriveSharedSecret not supported with KeySpec %s", metadata.KeySpec),
+				kmserr.NewClient(kmserr.CauseInvalidKeyUsageException, "DeriveSharedSecret not supported with KeySpec %s", metadata.KeySpec),
 			}
 		}
 		return nil, []error{err}

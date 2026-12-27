@@ -21,7 +21,7 @@ func (k KmsService) GetKeyRotationStatus(ctx context.Context, req awskms.GetKeyR
 	if err != nil {
 		if errors.Is(err, data.ErrKeyNotFound) {
 			return nil, []error{
-				kmserr.NewValidation(kmserr.CauseNotFoundException, "A key with the arn %s does not exists", keyId),
+				kmserr.NewClient(kmserr.CauseNotFoundException, "A key with the arn %s does not exists", keyId),
 			}
 		}
 		return nil, []error{err}
@@ -29,14 +29,14 @@ func (k KmsService) GetKeyRotationStatus(ctx context.Context, req awskms.GetKeyR
 
 	if key.GetMetadata().KeySpec != types.KeySpecSymmetricDefault {
 		return nil, []error{
-			kmserr.NewValidation(kmserr.CauseUnsupportedOperationException, "automatic rotation is supported only for symmetric keys"),
+			kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "automatic rotation is supported only for symmetric keys"),
 		}
 	}
 
 	symmetricKey, ok := key.(*cmk.SymmetricKey)
 	if !ok {
 		return nil, []error{
-			kmserr.NewValidation(kmserr.CauseUnsupportedOperationException, "automatic rotation is supported only for symmetric keys"),
+			kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "automatic rotation is supported only for symmetric keys"),
 		}
 	}
 

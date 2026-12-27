@@ -62,7 +62,7 @@ func (k KmsService) GenerateDataKeyPair(ctx context.Context, req awskms.Generate
 
 	if key.GetKeyType() != cmk.TypeSymmetricKey {
 		return nil, []error{
-			kmserr.NewValidation(kmserr.CauseValidationError, "keyspec must be %s", types.KeySpecSymmetricDefault),
+			kmserr.NewClient(kmserr.CauseInvalidKeyUsageException, "keyspec must be %s", types.KeySpecSymmetricDefault),
 		}
 	}
 

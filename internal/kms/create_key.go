@@ -57,12 +57,12 @@ func (k KmsService) CreateKeyWithoutMaterial(ctx context.Context, req awskms.Cre
 
 	if req.Description != nil && len(*req.Description) > 8192 {
 		validationErrors = append(validationErrors,
-			kmserr.NewValidation(kmserr.CauseValidationException, "Value at 'description' failed to satisfy constraint: Member must have length less than or equal to 8192"))
+			kmserr.NewValidation("Value at 'description' failed to satisfy constraint: Member must have length less than or equal to 8192"))
 	}
 
 	if req.Policy != nil && len(*req.Policy) > 32768 {
 		validationErrors = append(validationErrors,
-			kmserr.NewValidation(kmserr.CauseMalformedPolicyDocumentException, "Value at 'policy' failed to satisfy constraint: Member must have length less than or equal to 32768"))
+			kmserr.NewClient(kmserr.CauseMalformedPolicyDocumentException, "Value at 'policy' failed to satisfy constraint: Member must have length less than or equal to 32768"))
 	}
 
 	if errs := validator.Tags(req.Tags); len(errs) > 0 {
@@ -107,13 +107,13 @@ func (k KmsService) CreateKeyWithoutMaterial(ctx context.Context, req awskms.Cre
 	if metadata.Origin == types.OriginTypeAwsCloudhsm {
 		validationErrors = append(
 			validationErrors,
-			kmserr.NewValidation(kmserr.CauseUnsupportedOperationException, "Local KMS does not support Origin = AWS_CLOUDHSM"),
+			kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "Local KMS does not support Origin = AWS_CLOUDHSM"),
 		)
 	}
 	if metadata.Origin == types.OriginTypeExternalKeyStore {
 		validationErrors = append(
 			validationErrors,
-			kmserr.NewValidation(kmserr.CauseUnsupportedOperationException, "Local KMS does not support Origin = EXTERNAL_KEY_STORE"),
+			kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "Local KMS does not support Origin = EXTERNAL_KEY_STORE"),
 		)
 	}
 	if metadata.Origin == "" {
@@ -135,7 +135,7 @@ func (k KmsService) CreateKeyWithoutMaterial(ctx context.Context, req awskms.Cre
 		// Both values cannot be set
 		validationErrors = append(
 			validationErrors,
-			kmserr.New("", kmserr.CauseValidationException, "You cannot specify KeySpec and CustomerMasterKeySpec in the same request. CustomerMasterKeySpec is deprecated."),
+			kmserr.NewClient(kmserr.CauseValidationException, "You cannot specify KeySpec and CustomerMasterKeySpec in the same request. CustomerMasterKeySpec is deprecated."),
 		)
 	}
 
@@ -150,7 +150,7 @@ func (k KmsService) CreateKeyWithoutMaterial(ctx context.Context, req awskms.Cre
 	if metadata.KeySpec == "SM2" {
 		validationErrors = append(
 			validationErrors,
-			kmserr.NewValidation(kmserr.CauseUnsupportedOperationException, "Local KMS does not (yet) support KeySpec = SM2"),
+			kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "Local KMS does not (yet) support KeySpec = SM2"),
 		)
 	}
 

@@ -17,7 +17,7 @@ func (k KmsService) ListAliases(ctx context.Context, req awskms.ListAliasesInput
 
 		if limit < 1 || limit > 100 {
 			return nil, []error{
-				kmserr.NewValidation(kmserr.CauseValidationError, "Value '%d' at 'limit' failed to satisfy "+
+				kmserr.NewValidation("Value '%d' at 'limit' failed to satisfy "+
 					"constraint: Minimum value of 1. Maximum value of 100.", limit),
 			}
 		}
@@ -34,7 +34,7 @@ func (k KmsService) ListAliases(ctx context.Context, req awskms.ListAliasesInput
 		if _, err := k.Db.LoadKey(keyArn); err != nil {
 			if errors.Is(err, data.ErrKeyNotFound) {
 				return nil, []error{
-					kmserr.NewValidation(kmserr.CauseNotFoundException, "A key with the arn %s does not exists", keyArn),
+					kmserr.NewClient(kmserr.CauseNotFoundException, "A key with the arn %s does not exists", keyArn),
 				}
 			}
 			return nil, []error{err}

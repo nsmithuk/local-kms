@@ -8,6 +8,7 @@ type ErrType string
 
 const (
 	TypeValidation ErrType = "Validation"
+	TypeClient     ErrType = "Client"
 )
 
 //---
@@ -15,20 +16,26 @@ const (
 type ErrCause string
 
 const (
-	CauseValidationError                    ErrCause = "ValidationError"
-	CauseValidationException                ErrCause = "ValidationException"
-	CauseKMSInvalidStateException           ErrCause = "KMSInvalidStateException"
-	CauseKMSInvalidSignatureException       ErrCause = "KMSInvalidSignatureException"
-	CauseKMSInvalidMacException             ErrCause = "KMSInvalidMacException"
-	CauseAlreadyExistsException             ErrCause = "AlreadyExistsException"
-	CauseNotFoundException                  ErrCause = "NotFoundException"
-	CauseTagException                       ErrCause = "TagException"
-	CauseLimitExceededException             ErrCause = "LimitExceededException"
-	CauseMalformedPolicyDocumentException   ErrCause = "MalformedPolicyDocumentException"
-	CauseUnsupportedOperationException      ErrCause = "UnsupportedOperationException"
-	CauseInvalidAliasNameException          ErrCause = "InvalidAliasNameException"
-	CauseInvalidImportTokenException        ErrCause = "InvalidImportTokenException"
-	CauseIncorrectKeyMaterialException      ErrCause = "IncorrectKeyMaterialException"
+	CauseValidationException              ErrCause = "ValidationException"
+	CauseSerializationException           ErrCause = "SerializationException"
+	CauseInvalidCiphertextException       ErrCause = "InvalidCiphertextException"
+	CauseIncorrectKeyException            ErrCause = "IncorrectKeyException"
+	CauseInvalidKeyUsageException         ErrCause = "InvalidKeyUsageException"
+	CauseDisabledException                ErrCause = "DisabledException"
+	CauseInvalidMarkerException           ErrCause = "InvalidMarkerException"
+	CauseExpiredImportTokenException      ErrCause = "ExpiredImportTokenException"
+	CauseKMSInvalidStateException         ErrCause = "KMSInvalidStateException"
+	CauseKMSInvalidSignatureException     ErrCause = "KMSInvalidSignatureException"
+	CauseKMSInvalidMacException           ErrCause = "KMSInvalidMacException"
+	CauseAlreadyExistsException           ErrCause = "AlreadyExistsException"
+	CauseNotFoundException                ErrCause = "NotFoundException"
+	CauseTagException                     ErrCause = "TagException"
+	CauseLimitExceededException           ErrCause = "LimitExceededException"
+	CauseMalformedPolicyDocumentException ErrCause = "MalformedPolicyDocumentException"
+	CauseUnsupportedOperationException    ErrCause = "UnsupportedOperationException"
+	CauseInvalidAliasNameException        ErrCause = "InvalidAliasNameException"
+	CauseInvalidImportTokenException      ErrCause = "InvalidImportTokenException"
+	CauseIncorrectKeyMaterialException    ErrCause = "IncorrectKeyMaterialException"
 )
 
 //---
@@ -43,7 +50,7 @@ func (e KMSError) Error() string {
 	return fmt.Sprintf("%s: %s: %s", e.Type, e.Cause, e.Message)
 }
 
-func New(t ErrType, c ErrCause, format string, args ...any) error {
+func newError(t ErrType, c ErrCause, format string, args ...any) error {
 	return &KMSError{
 		Type:    t,
 		Cause:   c,
@@ -51,6 +58,12 @@ func New(t ErrType, c ErrCause, format string, args ...any) error {
 	}
 }
 
-func NewValidation(c ErrCause, format string, args ...any) error {
-	return New(TypeValidation, c, format, args...)
+// NewValidation reports a request parameter constraint failure.
+func NewValidation(format string, args ...any) error {
+	return newError(TypeValidation, CauseValidationException, format, args...)
+}
+
+// NewClient reports an operation-specific AWS error without a validation prefix.
+func NewClient(c ErrCause, format string, args ...any) error {
+	return newError(TypeClient, c, format, args...)
 }

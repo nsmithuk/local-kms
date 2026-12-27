@@ -41,9 +41,9 @@ func NewRsaKey(metadata types.KeyMetadata, policy string) (*RsaKey, error) {
 		}
 
 	case "":
-		return nil, kmserr.NewValidation(kmserr.CauseValidationError, "You must specify a KeyUsage value when KeySpec is %s", metadata.KeySpec)
+		return nil, kmserr.NewValidation("You must specify a KeyUsage value when KeySpec is %s", metadata.KeySpec)
 	default:
-		return nil, kmserr.NewValidation(kmserr.CauseUnsupportedOperationException, "KeyUsage %s is not compatible with KeySpec %s", metadata.KeyUsage, metadata.KeySpec)
+		return nil, kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "KeyUsage %s is not compatible with KeySpec %s", metadata.KeyUsage, metadata.KeySpec)
 	}
 
 	//---
@@ -130,10 +130,14 @@ func (k *RsaKey) ApplySeedingKeyMaterial(material SeedingKeyMaterial) error {
 func (k *RsaKey) ApplyImportedKeyMaterial(material []byte, _ *string, _ types.ImportType) error {
 	pk, err := x509.ParsePKCS8PrivateKey(material)
 	if err != nil {
-		return err
+		return kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "Invalid key material")
 	}
 
-	k.PrivateKey = RsaPrivateKey(*pk.(*rsa.PrivateKey))
+	privateKey, ok := pk.(*rsa.PrivateKey)
+	if !ok {
+		return kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "Invalid key material")
+	}
+	k.PrivateKey = RsaPrivateKey(*privateKey)
 
 	return nil
 }
@@ -141,7 +145,7 @@ func (k *RsaKey) ApplyImportedKeyMaterial(material []byte, _ *string, _ types.Im
 func (k *RsaKey) DeleteImportedKeyMaterial(*string) error {
 	metadata := k.GetMetadata()
 	if metadata.Origin != types.OriginTypeExternal {
-		return fmt.Errorf("Cannot delete key that is not an external key")
+		return kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "Cannot delete key that is not an external key")
 	}
 
 	k.PrivateKey = RsaPrivateKey{}

@@ -35,7 +35,7 @@ func (k KmsService) PutKeyPolicy(ctx context.Context, req awskms.PutKeyPolicyInp
 	}
 	if policyName != "default" {
 		return nil, []error{
-			kmserr.NewValidation(kmserr.CauseValidationError, "PolicyName must be default"),
+			kmserr.NewValidation("PolicyName must be default"),
 		}
 	}
 
@@ -43,7 +43,7 @@ func (k KmsService) PutKeyPolicy(ctx context.Context, req awskms.PutKeyPolicyInp
 	if err != nil {
 		if errors.Is(err, data.ErrKeyNotFound) {
 			return nil, []error{
-				kmserr.NewValidation(kmserr.CauseNotFoundException, "A key with the arn %s does not exists", keyId),
+				kmserr.NewClient(kmserr.CauseNotFoundException, "A key with the arn %s does not exists", keyId),
 			}
 		}
 		return nil, []error{err}
@@ -51,7 +51,7 @@ func (k KmsService) PutKeyPolicy(ctx context.Context, req awskms.PutKeyPolicyInp
 
 	if key.IsPendingDeletion() {
 		return nil, []error{
-			kmserr.NewValidation(kmserr.CauseKMSInvalidStateException, "%s is pending deletion.", key.GetArn()),
+			kmserr.NewClient(kmserr.CauseKMSInvalidStateException, "%s is pending deletion.", key.GetArn()),
 		}
 	}
 

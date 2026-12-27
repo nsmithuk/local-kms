@@ -30,7 +30,7 @@ func (k KmsService) DeleteAlias(ctx context.Context, req awskms.DeleteAliasInput
 	if err != nil {
 		if errors.Is(err, data.ErrAliasNotFound) {
 			return nil, []error{
-				kmserr.NewValidation(kmserr.CauseNotFoundException, "An alias with the name %s does not exists", *req.AliasName),
+				kmserr.NewClient(kmserr.CauseNotFoundException, "An alias with the name %s does not exists", *req.AliasName),
 			}
 		}
 		return nil, []error{err}

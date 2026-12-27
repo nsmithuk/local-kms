@@ -48,7 +48,7 @@ func (k KmsService) getKeyWithState(keyId *string, state types.KeyState) (cmk.Ke
 	key, err := k.Db.LoadKey(arn)
 	if err != nil {
 		if errors.Is(err, data.ErrKeyNotFound) {
-			return nil, kmserr.NewValidation(kmserr.CauseNotFoundException, "A key with the arn %s does not exists", arn)
+			return nil, kmserr.NewClient(kmserr.CauseNotFoundException, "A key with the arn %s does not exists", arn)
 		}
 		return nil, err
 	}
@@ -63,7 +63,16 @@ func (k KmsService) getKeyWithState(keyId *string, state types.KeyState) (cmk.Ke
 	}
 
 	if metadata.KeyState != state {
-		return nil, kmserr.NewValidation(kmserr.CauseKMSInvalidStateException, "key %s has state %s. Expected: %s", key.GetArn(), metadata.KeyState, state)
+		switch metadata.KeyState {
+		case types.KeyStateDisabled:
+			return nil, kmserr.NewClient(kmserr.CauseDisabledException, "%s is disabled.", key.GetArn())
+		case types.KeyStatePendingImport:
+			return nil, kmserr.NewClient(kmserr.CauseKMSInvalidStateException, "%s is pending import.", key.GetArn())
+		case types.KeyStatePendingDeletion:
+			return nil, kmserr.NewClient(kmserr.CauseKMSInvalidStateException, "%s is pending deletion.", key.GetArn())
+		default:
+			return nil, kmserr.NewClient(kmserr.CauseKMSInvalidStateException, "key %s has state %s. Expected: %s", key.GetArn(), metadata.KeyState, state)
+		}
 	}
 
 	return key, nil
@@ -71,7 +80,7 @@ func (k KmsService) getKeyWithState(keyId *string, state types.KeyState) (cmk.Ke
 
 func (k KmsService) ResolveKeyArn(keyId *string) (string, error) {
 	if keyId == nil {
-		return "", kmserr.NewValidation(kmserr.CauseValidationError, "'KeyId' is a required field")
+		return "", kmserr.NewValidation("'KeyId' is a required field")
 	}
 
 	if strings.HasPrefix(*keyId, "alias/") || strings.HasPrefix(*keyId, k.ArnPrefix()+"alias/") {
@@ -84,13 +93,13 @@ func (k KmsService) ResolveKeyArn(keyId *string) (string, error) {
 		alias, err := k.Db.LoadAlias(aliasArn)
 		if err != nil {
 			if errors.Is(err, data.ErrAliasNotFound) {
-				return "", kmserr.NewValidation(kmserr.CauseNotFoundException, "Alias %s not found", aliasArn)
+				return "", kmserr.NewClient(kmserr.CauseNotFoundException, "Alias %s not found", aliasArn)
 			}
 			return "", err
 		}
 
 		if alias.TargetKeyId == nil || *alias.TargetKeyId == "" {
-			return "", kmserr.NewValidation(kmserr.CauseNotFoundException, "Alias %s has no target key", aliasArn)
+			return "", kmserr.NewClient(kmserr.CauseNotFoundException, "Alias %s has no target key", aliasArn)
 		}
 
 		return *alias.TargetKeyId, nil

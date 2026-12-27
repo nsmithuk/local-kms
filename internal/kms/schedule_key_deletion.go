@@ -22,7 +22,7 @@ func (k KmsService) ScheduleKeyDeletion(ctx context.Context, req awskms.Schedule
 
 	if pendingWindowInDays < 7 || pendingWindowInDays > 30 {
 		return nil, []error{
-			kmserr.NewValidation(kmserr.CauseValidationError, "Value '%d' at 'PendingWindowInDays' failed to satisfy "+
+			kmserr.NewValidation("Value '%d' at 'PendingWindowInDays' failed to satisfy "+
 				"constraint: Member must have minimum value of 7 and maximum value of 30.", pendingWindowInDays),
 		}
 	}
@@ -38,7 +38,7 @@ func (k KmsService) ScheduleKeyDeletion(ctx context.Context, req awskms.Schedule
 	if err != nil {
 		if errors.Is(err, data.ErrKeyNotFound) {
 			return nil, []error{
-				kmserr.NewValidation(kmserr.CauseNotFoundException, "A key with the arn %s does not exists", keyId),
+				kmserr.NewClient(kmserr.CauseNotFoundException, "A key with the arn %s does not exists", keyId),
 			}
 		}
 		return nil, []error{err}
@@ -48,7 +48,7 @@ func (k KmsService) ScheduleKeyDeletion(ctx context.Context, req awskms.Schedule
 
 	if key.IsPendingDeletion() {
 		return nil, []error{
-			kmserr.NewValidation(kmserr.CauseKMSInvalidStateException, "%s is already scheduled for deletion", keyId),
+			kmserr.NewClient(kmserr.CauseKMSInvalidStateException, "%s is already scheduled for deletion", keyId),
 		}
 	}
 

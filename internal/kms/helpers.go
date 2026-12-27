@@ -2,6 +2,7 @@ package kms
 
 import (
 	"encoding/base64"
+	"github.com/nsmithuk/local-kms/internal/kms/kmserr"
 )
 
 func EncodeMarker(in string) *string {
@@ -12,7 +13,7 @@ func EncodeMarker(in string) *string {
 func DecodeMarker(in *string) (*string, error) {
 	data, err := base64.StdEncoding.DecodeString(*in)
 	if err != nil {
-		return nil, err
+		return nil, kmserr.NewClient(kmserr.CauseInvalidMarkerException, "Invalid marker")
 	}
 	nextMarkerStr := string(data)
 	return &nextMarkerStr, nil

@@ -41,6 +41,10 @@ func (k KmsService) VerifyMac(ctx context.Context, req awskms.VerifyMacInput) (*
 
 	//---
 
+	if err = validation.ValidateKeyAlgorithm(req.MacAlgorithm, "MacAlgorithm", key.GetMetadata().MacAlgorithms); err != nil {
+		return nil, []error{err}
+	}
+
 	valid, err := key.VerifyMac(req.Message, req.MacAlgorithm, req.Mac)
 	if err != nil {
 		return nil, []error{err}
@@ -48,7 +52,7 @@ func (k KmsService) VerifyMac(ctx context.Context, req awskms.VerifyMacInput) (*
 
 	if !valid {
 		return nil, []error{
-			kmserr.NewValidation(kmserr.CauseKMSInvalidMacException, "MAC verification failed"),
+			kmserr.NewClient(kmserr.CauseKMSInvalidMacException, "MAC verification failed"),
 		}
 	}
 

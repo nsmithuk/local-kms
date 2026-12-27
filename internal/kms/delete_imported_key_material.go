@@ -2,10 +2,13 @@ package kms
 
 import (
 	"context"
+	"errors"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awskms "github.com/aws/aws-sdk-go-v2/service/kms"
 	"github.com/aws/aws-sdk-go-v2/service/kms/types"
+	"github.com/nsmithuk/local-kms/internal/kms/cmk"
+	"github.com/nsmithuk/local-kms/internal/kms/kmserr"
 )
 
 func (k KmsService) DeleteImportedKeyMaterial(ctx context.Context, req awskms.DeleteImportedKeyMaterialInput) (*awskms.DeleteImportedKeyMaterialOutput, []error) {
@@ -29,6 +32,9 @@ func (k KmsService) DeleteImportedKeyMaterial(ctx context.Context, req awskms.De
 
 	err = key.DeleteImportedKeyMaterial(req.KeyMaterialId)
 	if err != nil {
+		if errors.Is(err, cmk.ErrOperationNotSupported) {
+			return nil, []error{kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "Deleting imported material is not supported for this key")}
+		}
 		return nil, []error{err}
 	}
 

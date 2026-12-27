@@ -2,9 +2,11 @@ package kms
 
 import (
 	"context"
+	"errors"
 
 	awskms "github.com/aws/aws-sdk-go-v2/service/kms"
 	"github.com/aws/aws-sdk-go-v2/service/kms/types"
+	"github.com/nsmithuk/local-kms/internal/kms/data"
 	"github.com/nsmithuk/local-kms/internal/kms/kmserr"
 )
 
@@ -15,7 +17,7 @@ func (k KmsService) ListKeys(ctx context.Context, req awskms.ListKeysInput) (*aw
 
 		if limit < 1 || limit > 1000 {
 			return nil, []error{
-				kmserr.NewValidation(kmserr.CauseValidationError, "Value '%d' at 'limit' failed to satisfy "+
+				kmserr.NewValidation("Value '%d' at 'limit' failed to satisfy "+
 					"constraint: Minimum value of 1. Maximum value of 1000.", limit),
 			}
 		}
@@ -34,6 +36,9 @@ func (k KmsService) ListKeys(ctx context.Context, req awskms.ListKeysInput) (*aw
 
 	keys, err := k.Db.ListKeys(fetchLimit, reqNextMarker)
 	if err != nil {
+		if errors.Is(err, data.ErrInvalidMarker) {
+			return nil, []error{kmserr.NewClient(kmserr.CauseInvalidMarkerException, "Invalid marker")}
+		}
 		return nil, []error{err}
 	}
 

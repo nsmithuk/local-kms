@@ -24,7 +24,7 @@ func (k KmsService) GetPublicKey(ctx context.Context, req awskms.GetPublicKeyInp
 	if err != nil {
 		if errors.Is(err, data.ErrKeyNotFound) {
 			return nil, []error{
-				kmserr.NewValidation(kmserr.CauseNotFoundException, "A key with the arn %s does not exists", keyId),
+				kmserr.NewClient(kmserr.CauseNotFoundException, "A key with the arn %s does not exists", keyId),
 			}
 		}
 		return nil, []error{err}
@@ -38,7 +38,7 @@ func (k KmsService) GetPublicKey(ctx context.Context, req awskms.GetPublicKeyInp
 	if err != nil {
 		if errors.Is(err, cmk.ErrOperationNotSupported) {
 			return nil, []error{
-				kmserr.NewValidation(kmserr.CauseUnsupportedOperationException, "GetPublicKey not supported with KeySpec %s", metadata.KeySpec),
+				kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "GetPublicKey not supported with KeySpec %s", metadata.KeySpec),
 			}
 		}
 		return nil, []error{err}

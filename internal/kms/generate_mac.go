@@ -37,6 +37,10 @@ func (k KmsService) GenerateMac(ctx context.Context, req awskms.GenerateMacInput
 
 	//---
 
+	if err = validation.ValidateKeyAlgorithm(req.MacAlgorithm, "MacAlgorithm", key.GetMetadata().MacAlgorithms); err != nil {
+		return nil, []error{err}
+	}
+
 	mac, err := key.GenerateMac(req.Message, req.MacAlgorithm)
 	if err != nil {
 		return nil, []error{err}

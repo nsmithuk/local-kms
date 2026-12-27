@@ -3,7 +3,6 @@ package kms
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 
 	awskms "github.com/aws/aws-sdk-go-v2/service/kms"
@@ -15,28 +14,20 @@ import (
 func (k KmsService) UntagResource(ctx context.Context, req awskms.UntagResourceInput) (*awskms.UntagResourceOutput, []error) {
 	if len(req.TagKeys) == 0 {
 		return nil, []error{
-			kmserr.NewValidation(kmserr.CauseValidationError, "'TagKeys' is a required field"),
+			kmserr.NewValidation("'TagKeys' is a required field"),
 		}
 	}
 
 	for i, tagKey := range req.TagKeys {
 		if len(tagKey) < 1 {
 			return nil, []error{
-				kmserr.New(
-					kmserr.TypeValidation,
-					kmserr.CauseTagException,
-					fmt.Sprintf("Value '' at 'tags.%d.member.tagKey' failed to satisfy constraint: Member must have length greater than or equal to 1", i+1),
-				),
+				kmserr.NewClient(kmserr.CauseTagException, "Value '' at 'tags.%d.member.tagKey' failed to satisfy constraint: Member must have length greater than or equal to 1", i+1),
 			}
 		}
 
 		if len(tagKey) > 128 {
 			return nil, []error{
-				kmserr.New(
-					kmserr.TypeValidation,
-					kmserr.CauseTagException,
-					fmt.Sprintf("Value '%s' at 'tags.%d.member.tagKey' failed to satisfy constraint: Member must have length less than or equal to 128", tagKey, i+1),
-				),
+				kmserr.NewClient(kmserr.CauseTagException, "Value '%s' at 'tags.%d.member.tagKey' failed to satisfy constraint: Member must have length less than or equal to 128", tagKey, i+1),
 			}
 		}
 	}
@@ -50,7 +41,7 @@ func (k KmsService) UntagResource(ctx context.Context, req awskms.UntagResourceI
 	if err != nil {
 		if errors.Is(err, data.ErrKeyNotFound) {
 			return nil, []error{
-				kmserr.NewValidation(kmserr.CauseNotFoundException, "A key with the arn %s does not exists", keyId),
+				kmserr.NewClient(kmserr.CauseNotFoundException, "A key with the arn %s does not exists", keyId),
 			}
 		}
 		return nil, []error{err}
@@ -58,7 +49,7 @@ func (k KmsService) UntagResource(ctx context.Context, req awskms.UntagResourceI
 
 	if key.IsPendingDeletion() {
 		return nil, []error{
-			kmserr.NewValidation(kmserr.CauseKMSInvalidStateException, "%s is pending deletion.", key.GetArn()),
+			kmserr.NewClient(kmserr.CauseKMSInvalidStateException, "%s is pending deletion.", key.GetArn()),
 		}
 	}
 

@@ -39,7 +39,7 @@ func (k KmsService) UpdateAlias(ctx context.Context, req awskms.UpdateAliasInput
 	if err != nil {
 		if errors.Is(err, data.ErrKeyNotFound) {
 			return nil, []error{
-				kmserr.NewValidation(kmserr.CauseNotFoundException, "Key %s not found.", targetKeyArn),
+				kmserr.NewClient(kmserr.CauseNotFoundException, "Key %s not found.", targetKeyArn),
 			}
 		}
 		return nil, []error{err}
@@ -47,7 +47,7 @@ func (k KmsService) UpdateAlias(ctx context.Context, req awskms.UpdateAliasInput
 
 	if key.IsPendingDeletion() {
 		return nil, []error{
-			kmserr.NewValidation(kmserr.CauseKMSInvalidStateException, "%s is pending deletion.", key.GetArn()),
+			kmserr.NewClient(kmserr.CauseKMSInvalidStateException, "%s is pending deletion.", key.GetArn()),
 		}
 	}
 
@@ -56,7 +56,7 @@ func (k KmsService) UpdateAlias(ctx context.Context, req awskms.UpdateAliasInput
 	if err != nil {
 		if errors.Is(err, data.ErrAliasNotFound) {
 			return nil, []error{
-				kmserr.NewValidation(kmserr.CauseNotFoundException, "An alias with the name %s does not exists", *req.AliasName),
+				kmserr.NewClient(kmserr.CauseNotFoundException, "An alias with the name %s does not exists", *req.AliasName),
 			}
 		}
 		return nil, []error{err}

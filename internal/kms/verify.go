@@ -54,11 +54,15 @@ func (k KmsService) Verify(ctx context.Context, req awskms.VerifyInput) (*awskms
 
 	metadata := key.GetMetadata()
 
+	if err = validation.ValidateKeyAlgorithm(req.SigningAlgorithm, "SigningAlgorithm", key.GetMetadata().SigningAlgorithms); err != nil {
+		return nil, []error{err}
+	}
+
 	valid, err := key.Verify(req.Message, req.SigningAlgorithm, messageType, req.Signature)
 	if err != nil {
 		if errors.Is(err, cmk.ErrOperationNotSupported) {
 			return nil, []error{
-				kmserr.NewValidation(kmserr.CauseUnsupportedOperationException, "Verify not supported with KeySpec %s", metadata.KeySpec),
+				kmserr.NewClient(kmserr.CauseInvalidKeyUsageException, "Verify not supported with KeySpec %s", metadata.KeySpec),
 			}
 		}
 		return nil, []error{err}
@@ -66,7 +70,7 @@ func (k KmsService) Verify(ctx context.Context, req awskms.VerifyInput) (*awskms
 
 	if !valid {
 		return nil, []error{
-			kmserr.NewValidation(kmserr.CauseKMSInvalidSignatureException, "Signature verification failed"),
+			kmserr.NewClient(kmserr.CauseKMSInvalidSignatureException, "Signature verification failed"),
 		}
 	}
 

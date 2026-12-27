@@ -30,9 +30,9 @@ func NewHmacKey(metadata types.KeyMetadata, policy string) (*HmacKey, error) {
 		}
 
 	case "":
-		return nil, kmserr.NewValidation(kmserr.CauseValidationError, "You must specify a KeyUsage value when KeySpec is %s", metadata.KeySpec)
+		return nil, kmserr.NewValidation("You must specify a KeyUsage value when KeySpec is %s", metadata.KeySpec)
 	default:
-		return nil, kmserr.NewValidation(kmserr.CauseUnsupportedOperationException, "KeyUsage %s is not compatible with KeySpec %s", metadata.KeyUsage, metadata.KeySpec)
+		return nil, kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "KeyUsage %s is not compatible with KeySpec %s", metadata.KeyUsage, metadata.KeySpec)
 	}
 
 	return &HmacKey{
@@ -100,22 +100,22 @@ func (k *HmacKey) ApplyImportedKeyMaterial(material []byte, _ *string, _ types.I
 	switch len(material) {
 	case 224 / 8:
 		if keySpec != types.KeySpecHmac224 {
-			return fmt.Errorf("KeySpec %s is not compatible with a %d bit key", keySpec, len(material)*8)
+			return kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "KeySpec %s is not compatible with a %d bit key", keySpec, len(material)*8)
 		}
 	case 256 / 8:
 		if keySpec != types.KeySpecHmac256 {
-			return fmt.Errorf("KeySpec %s is not compatible with a %d bit key", keySpec, len(material)*8)
+			return kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "KeySpec %s is not compatible with a %d bit key", keySpec, len(material)*8)
 		}
 	case 384 / 8:
 		if keySpec != types.KeySpecHmac384 {
-			return fmt.Errorf("KeySpec %s is not compatible with a %d bit key", keySpec, len(material)*8)
+			return kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "KeySpec %s is not compatible with a %d bit key", keySpec, len(material)*8)
 		}
 	case 512 / 8:
 		if keySpec != types.KeySpecHmac512 {
-			return fmt.Errorf("KeySpec %s is not compatible with a %d bit key", keySpec, len(material)*8)
+			return kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "KeySpec %s is not compatible with a %d bit key", keySpec, len(material)*8)
 		}
 	default:
-		return fmt.Errorf("unknown key length %d", len(material))
+		return kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "unknown key length %d", len(material))
 	}
 
 	k.PrivateKey = material
@@ -126,7 +126,7 @@ func (k *HmacKey) ApplyImportedKeyMaterial(material []byte, _ *string, _ types.I
 func (k *HmacKey) DeleteImportedKeyMaterial(*string) error {
 	metadata := k.GetMetadata()
 	if metadata.Origin != types.OriginTypeExternal {
-		return fmt.Errorf("Cannot delete key that is not an external key")
+		return kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "Cannot delete key that is not an external key")
 	}
 
 	k.PrivateKey = nil

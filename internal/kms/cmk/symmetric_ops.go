@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/service/kms/types"
+	"github.com/nsmithuk/local-kms/internal/kms/kmserr"
 )
 
 type CiphertextBlob []byte
@@ -142,19 +143,19 @@ func (k *SymmetricKey) Decrypt(ciphertextblob []byte, algorithm types.Encryption
 
 	materialId, err := ctb.MaterialId()
 	if err != nil {
-		return nil, err
+		return nil, kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "Invalid ciphertext")
 	}
 
 	ciphertext, err := ctb.Ciphertext()
 	if err != nil {
-		return nil, err
+		return nil, kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "Invalid ciphertext")
 	}
 
 	//---
 
 	backingKey, ok := k.BackingKeys[materialId]
 	if !ok {
-		return nil, fmt.Errorf("backing key not found")
+		return nil, kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "Invalid ciphertext")
 	}
 
 	block, err := aes.NewCipher(backingKey.Material[:])
@@ -168,6 +169,9 @@ func (k *SymmetricKey) Decrypt(ciphertextblob []byte, algorithm types.Encryption
 	}
 
 	nonceSize := aesgcm.NonceSize()
+	if len(ciphertext) < nonceSize+aesgcm.Overhead() {
+		return nil, kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "Invalid ciphertext")
+	}
 
 	nonce := ciphertext[:nonceSize]
 
@@ -177,7 +181,7 @@ func (k *SymmetricKey) Decrypt(ciphertextblob []byte, algorithm types.Encryption
 
 	plaintext, err := aesgcm.Open(nil, nonce, ciphertext, additionalData)
 	if err != nil {
-		return nil, err
+		return nil, kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "Invalid ciphertext")
 	}
 
 	return plaintext, nil

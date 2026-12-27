@@ -22,13 +22,11 @@ func (k KmsService) GenerateRandom(ctx context.Context, req awskms.GenerateRando
 	numberOfBytes := *req.NumberOfBytes
 
 	if numberOfBytes < 1 {
-		validationErrors = append(validationErrors, kmserr.NewValidation(kmserr.CauseValidationError,
-			"Value '%d' at 'numberOfBytes' failed to satisfy constraint: Member must have value greater than or equal to 1", numberOfBytes))
+		validationErrors = append(validationErrors, kmserr.NewValidation("Value '%d' at 'numberOfBytes' failed to satisfy constraint: Member must have value greater than or equal to 1", numberOfBytes))
 	}
 
 	if numberOfBytes > 1024 {
-		validationErrors = append(validationErrors, kmserr.NewValidation(kmserr.CauseValidationError,
-			"Value '%d' at 'numberOfBytes' failed to satisfy constraint: Member must have value less than or equal to 1024", numberOfBytes))
+		validationErrors = append(validationErrors, kmserr.NewValidation("Value '%d' at 'numberOfBytes' failed to satisfy constraint: Member must have value less than or equal to 1024", numberOfBytes))
 	}
 
 	if len(validationErrors) > 0 {

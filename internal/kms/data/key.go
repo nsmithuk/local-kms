@@ -158,8 +158,7 @@ func (d Database) ListKeys(limit int32, marker *string) ([]cmk.Key, error) {
 	if marker != nil {
 		markerPrefix := keyPrefix(*marker)
 		iter.SeekGE(markerPrefix)
-		keyFound := string(iter.Key())
-		if iter.Valid() && keyFound == string(markerPrefix) {
+		if iter.Valid() && string(iter.Key()) == string(markerPrefix) {
 			iter.Next()
 		} else {
 			return nil, fmt.Errorf("%w: %s", ErrInvalidMarker, *marker)

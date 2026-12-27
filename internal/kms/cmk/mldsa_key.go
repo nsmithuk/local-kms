@@ -30,9 +30,9 @@ func NewMlDsaKey(metadata types.KeyMetadata, policy string) (*MlDsaKey, error) {
 		}
 
 	case "":
-		return nil, kmserr.NewValidation(kmserr.CauseValidationError, "You must specify a KeyUsage value when KeySpec is %s", metadata.KeySpec)
+		return nil, kmserr.NewValidation("You must specify a KeyUsage value when KeySpec is %s", metadata.KeySpec)
 	default:
-		return nil, kmserr.NewValidation(kmserr.CauseUnsupportedOperationException, "KeyUsage %s is not compatible with KeySpec %s", metadata.KeyUsage, metadata.KeySpec)
+		return nil, kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "KeyUsage %s is not compatible with KeySpec %s", metadata.KeyUsage, metadata.KeySpec)
 	}
 
 	return &MlDsaKey{

@@ -2,9 +2,12 @@ package kms
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 
 	awskms "github.com/aws/aws-sdk-go-v2/service/kms"
+	"github.com/nsmithuk/local-kms/internal/kms/cmk"
+	"github.com/nsmithuk/local-kms/internal/kms/kmserr"
 )
 
 func (k KmsService) RotateKeyOnDemand(ctx context.Context, req awskms.RotateKeyOnDemandInput) (*awskms.RotateKeyOnDemandOutput, []error) {
@@ -16,6 +19,9 @@ func (k KmsService) RotateKeyOnDemand(ctx context.Context, req awskms.RotateKeyO
 
 	err = key.RotateKeyOnDemand()
 	if err != nil {
+		if errors.Is(err, cmk.ErrOperationNotSupported) {
+			return nil, []error{kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "On-demand rotation is not supported for this key")}
+		}
 		return nil, []error{err}
 	}
 

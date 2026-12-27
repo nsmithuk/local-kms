@@ -49,11 +49,15 @@ func (k KmsService) Sign(ctx context.Context, req awskms.SignInput) (*awskms.Sig
 	keyId := key.GetArn()
 	metadata := key.GetMetadata()
 
+	if err = validation.ValidateKeyAlgorithm(req.SigningAlgorithm, "SigningAlgorithm", key.GetMetadata().SigningAlgorithms); err != nil {
+		return nil, []error{err}
+	}
+
 	signature, err := key.Sign(req.Message, req.SigningAlgorithm, messageType)
 	if err != nil {
 		if errors.Is(err, cmk.ErrOperationNotSupported) {
 			return nil, []error{
-				kmserr.NewValidation(kmserr.CauseUnsupportedOperationException, "Sign not supported with KeySpec %s", metadata.KeySpec),
+				kmserr.NewClient(kmserr.CauseInvalidKeyUsageException, "Sign not supported with KeySpec %s", metadata.KeySpec),
 			}
 		}
 		return nil, []error{err}

@@ -7,11 +7,13 @@ import (
 	"crypto/sha1"
 	"crypto/sha256"
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"hash"
 	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/service/kms/types"
+	"github.com/nsmithuk/local-kms/internal/kms/kmserr"
 	"github.com/nsmithuk/local-kms/internal/kms/validation"
 )
 
@@ -45,21 +47,21 @@ func (k *RsaKey) prepSigningDigest(message []byte, algorithm types.SigningAlgori
 	switch algorithm {
 	case types.SigningAlgorithmSpecRsassaPkcs1V15Sha256, types.SigningAlgorithmSpecRsassaPssSha256:
 		if len(digest) != (256 / 8) {
-			err = fmt.Errorf("invalid signature digest length %d for algorithm %s", len(digest), algorithm)
+			err = kmserr.NewValidation("invalid signature digest length %d for algorithm %s", len(digest), algorithm)
 		}
 		hash = crypto.SHA256
 	case types.SigningAlgorithmSpecRsassaPkcs1V15Sha384, types.SigningAlgorithmSpecRsassaPssSha384:
 		if len(digest) != (384 / 8) {
-			err = fmt.Errorf("invalid signature digest length %d for algorithm %s", len(digest), algorithm)
+			err = kmserr.NewValidation("invalid signature digest length %d for algorithm %s", len(digest), algorithm)
 		}
 		hash = crypto.SHA384
 	case types.SigningAlgorithmSpecRsassaPkcs1V15Sha512, types.SigningAlgorithmSpecRsassaPssSha512:
 		if len(digest) != (512 / 8) {
-			err = fmt.Errorf("invalid signature digest length %d for algorithm %s", len(digest), algorithm)
+			err = kmserr.NewValidation("invalid signature digest length %d for algorithm %s", len(digest), algorithm)
 		}
 		hash = crypto.SHA512
 	default:
-		err = fmt.Errorf("unsupported signing algorithm %v", algorithm)
+		err = kmserr.NewClient(kmserr.CauseInvalidKeyUsageException, "unsupported signing algorithm %v", algorithm)
 	}
 
 	if err != nil {
@@ -202,5 +204,9 @@ func (k *RsaKey) Decrypt(ciphertextblob []byte, algorithm types.EncryptionAlgori
 	}
 
 	key := rsa.PrivateKey(k.PrivateKey)
-	return rsa.DecryptOAEP(hashAlgorithm, rand.Reader, &key, ciphertextblob, []byte{})
+	plaintext, err := rsa.DecryptOAEP(hashAlgorithm, rand.Reader, &key, ciphertextblob, []byte{})
+	if errors.Is(err, rsa.ErrDecryption) {
+		return nil, kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "Invalid ciphertext")
+	}
+	return plaintext, err
 }

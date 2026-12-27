@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/service/kms/types"
+	"github.com/nsmithuk/local-kms/internal/kms/kmserr"
 )
 
 var ErrOperationNotSupported = errors.New("operation not supported")
@@ -131,7 +132,7 @@ func (b *BaseKey) SetPolicy(policy string) {
 
 func (b *BaseKey) enforceKeyUsageType(v types.KeyUsageType) error {
 	if b.Metadata.KeyUsage != v {
-		return fmt.Errorf("unsupported KeyUsageType: %v. Expected %s", v, b.Metadata.KeyUsage)
+		return kmserr.NewClient(kmserr.CauseInvalidKeyUsageException, "KeyUsage %s is not compatible with this operation; expected %s", b.Metadata.KeyUsage, v)
 	}
 	return nil
 }

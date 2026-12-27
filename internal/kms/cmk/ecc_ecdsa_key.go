@@ -38,15 +38,15 @@ func NewEcdsaKey(metadata types.KeyMetadata, policy string) (*EcdsaKey, error) {
 
 	case types.KeyUsageTypeKeyAgreement:
 		if metadata.KeySpec == types.KeySpecEccSecgP256k1 {
-			return nil, kmserr.NewValidation(kmserr.CauseUnsupportedOperationException, "KeyUsage %s is not compatible with KeySpec %s", metadata.KeyUsage, metadata.KeySpec)
+			return nil, kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "KeyUsage %s is not compatible with KeySpec %s", metadata.KeyUsage, metadata.KeySpec)
 		}
 
 		metadata.KeyAgreementAlgorithms = []types.KeyAgreementAlgorithmSpec{types.KeyAgreementAlgorithmSpecEcdh}
 
 	case "":
-		return nil, kmserr.NewValidation(kmserr.CauseValidationError, "You must specify a KeyUsage value when KeySpec is %s", metadata.KeySpec)
+		return nil, kmserr.NewValidation("You must specify a KeyUsage value when KeySpec is %s", metadata.KeySpec)
 	default:
-		return nil, kmserr.NewValidation(kmserr.CauseUnsupportedOperationException, "KeyUsage %s is not compatible with KeySpec %s", metadata.KeyUsage, metadata.KeySpec)
+		return nil, kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "KeyUsage %s is not compatible with KeySpec %s", metadata.KeyUsage, metadata.KeySpec)
 	}
 
 	return &EcdsaKey{
@@ -130,7 +130,7 @@ func (k *EcdsaKey) ApplySeedingKeyMaterial(material SeedingKeyMaterial) error {
 func (k *EcdsaKey) ApplyImportedKeyMaterial(material []byte, _ *string, _ types.ImportType) error {
 	pk, err := x509ecc.ParsePKCS8PrivateKey(material)
 	if err != nil {
-		return err
+		return kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "Invalid key material")
 	}
 
 	k.PrivateKey = EcdsaPrivateKey(*pk)
@@ -141,7 +141,7 @@ func (k *EcdsaKey) ApplyImportedKeyMaterial(material []byte, _ *string, _ types.
 func (k *EcdsaKey) DeleteImportedKeyMaterial(*string) error {
 	metadata := k.GetMetadata()
 	if metadata.Origin != types.OriginTypeExternal {
-		return fmt.Errorf("Cannot delete key that is not an external key")
+		return kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "Cannot delete key that is not an external key")
 	}
 
 	k.PrivateKey = EcdsaPrivateKey{}

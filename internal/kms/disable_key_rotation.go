@@ -18,14 +18,14 @@ func (k KmsService) DisableKeyRotation(ctx context.Context, req awskms.DisableKe
 
 	if key.GetMetadata().Origin == types.OriginTypeExternal {
 		return nil, []error{
-			kmserr.NewValidation(kmserr.CauseUnsupportedOperationException, "automatic rotation is not supported for imported key material"),
+			kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "automatic rotation is not supported for imported key material"),
 		}
 	}
 
 	symmetricKey, ok := key.(*cmk.SymmetricKey)
 	if !ok {
 		return nil, []error{
-			kmserr.NewValidation(kmserr.CauseUnsupportedOperationException, "automatic rotation is supported only for symmetric keys"),
+			kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "automatic rotation is supported only for symmetric keys"),
 		}
 	}
 

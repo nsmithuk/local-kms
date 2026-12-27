@@ -10,6 +10,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/service/kms/types"
 	"github.com/nsmithuk/local-kms/internal/kms/cmk/x509ecc"
+	"github.com/nsmithuk/local-kms/internal/kms/kmserr"
 )
 
 type ecdsaSignature struct {
@@ -43,18 +44,18 @@ func (k *EcdsaKey) prepSigningDigest(message []byte, algorithm types.SigningAlgo
 	switch algorithm {
 	case types.SigningAlgorithmSpecEcdsaSha256:
 		if len(digest) != (256 / 8) {
-			err = fmt.Errorf("invalid signature digest length %d for algorithm %s", len(digest), algorithm)
+			err = kmserr.NewValidation("invalid signature digest length %d for algorithm %s", len(digest), algorithm)
 		}
 	case types.SigningAlgorithmSpecEcdsaSha384:
 		if len(digest) != (384 / 8) {
-			err = fmt.Errorf("invalid signature digest length %d for algorithm %s", len(digest), algorithm)
+			err = kmserr.NewValidation("invalid signature digest length %d for algorithm %s", len(digest), algorithm)
 		}
 	case types.SigningAlgorithmSpecEcdsaSha512:
 		if len(digest) != (512 / 8) {
-			err = fmt.Errorf("invalid signature digest length %d for algorithm %s", len(digest), algorithm)
+			err = kmserr.NewValidation("invalid signature digest length %d for algorithm %s", len(digest), algorithm)
 		}
 	default:
-		err = fmt.Errorf("unsupported signing algorithm %v", algorithm)
+		err = kmserr.NewClient(kmserr.CauseInvalidKeyUsageException, "unsupported signing algorithm %v", algorithm)
 	}
 
 	return digest, err
@@ -123,7 +124,7 @@ func (k *EcdsaKey) DeriveSharedSecret(peerPublicKey []byte, algorithm types.KeyA
 
 	pubKey, err := x509ecc.ParsePKIXPublicKey(peerPublicKey)
 	if err != nil {
-		return nil, err
+		return nil, kmserr.NewValidation("Invalid public key")
 	}
 
 	//---
@@ -136,10 +137,10 @@ func (k *EcdsaKey) DeriveSharedSecret(peerPublicKey []byte, algorithm types.KeyA
 		return nil, errors.New("missing curve parameters")
 	}
 	if pubKey.Curve.Params().Name != priKey.Curve.Params().Name {
-		return nil, errors.New("curve mismatch")
+		return nil, kmserr.NewValidation("Public key curve does not match the KMS key")
 	}
 	if !priKey.Curve.IsOnCurve(pubKey.X, pubKey.Y) {
-		return nil, errors.New("peer public key is not on curve")
+		return nil, kmserr.NewValidation("Invalid public key")
 	}
 
 	//---

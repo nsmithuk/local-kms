@@ -18,14 +18,14 @@ func (k KmsService) EnableKeyRotation(ctx context.Context, req awskms.EnableKeyR
 
 	if key.GetMetadata().Origin == types.OriginTypeExternal {
 		return nil, []error{
-			kmserr.NewValidation(kmserr.CauseUnsupportedOperationException, "automatic rotation is not supported for imported key material"),
+			kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "automatic rotation is not supported for imported key material"),
 		}
 	}
 
 	symmetricKey, ok := key.(*cmk.SymmetricKey)
 	if !ok {
 		return nil, []error{
-			kmserr.NewValidation(kmserr.CauseUnsupportedOperationException, "automatic rotation is supported only for symmetric keys"),
+			kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "automatic rotation is supported only for symmetric keys"),
 		}
 	}
 
@@ -33,7 +33,7 @@ func (k KmsService) EnableKeyRotation(ctx context.Context, req awskms.EnableKeyR
 	if req.RotationPeriodInDays != nil {
 		if *req.RotationPeriodInDays < 1 {
 			return nil, []error{
-				kmserr.NewValidation(kmserr.CauseValidationError, "RotationPeriodInDays must be greater than 0"),
+				kmserr.NewValidation("RotationPeriodInDays must be greater than 0"),
 			}
 		}
 		rotationPeriodInDays = *req.RotationPeriodInDays

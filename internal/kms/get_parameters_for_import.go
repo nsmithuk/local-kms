@@ -5,13 +5,13 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
-	"fmt"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awskms "github.com/aws/aws-sdk-go-v2/service/kms"
 	"github.com/aws/aws-sdk-go-v2/service/kms/types"
 	"github.com/nsmithuk/local-kms/internal/kms/cmk"
+	"github.com/nsmithuk/local-kms/internal/kms/kmserr"
 	"github.com/nsmithuk/local-kms/internal/kms/validation"
 )
 
@@ -37,11 +37,11 @@ func (k KmsService) GetParametersForImport(ctx context.Context, req awskms.GetPa
 
 	switch req.WrappingAlgorithm {
 	case types.AlgorithmSpecSm2pke, types.AlgorithmSpecRsaesPkcs1V15:
-		return nil, []error{fmt.Errorf("unsupported algorithm: %s", req.WrappingAlgorithm)}
+		return nil, []error{kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "unsupported algorithm: %s", req.WrappingAlgorithm)}
 	}
 
 	if req.WrappingKeySpec == types.WrappingKeySpecSm2 {
-		return nil, []error{fmt.Errorf("unsupported algorithm: %s", req.WrappingAlgorithm)}
+		return nil, []error{kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "unsupported algorithm: %s", req.WrappingAlgorithm)}
 	}
 
 	//---
@@ -51,7 +51,7 @@ func (k KmsService) GetParametersForImport(ctx context.Context, req awskms.GetPa
 	// You cannot use the RSAES_OAEP_SHA_* wrapping algorithms with the RSA_2048 wrapping key spec to wrap ECC_NIST_P521 key material.
 	if metadata.KeySpec == types.KeySpecEccNistP521 && req.WrappingKeySpec == types.WrappingKeySpecRsa2048 {
 		if !(req.WrappingAlgorithm == types.AlgorithmSpecRsaAesKeyWrapSha1 || req.WrappingAlgorithm == types.AlgorithmSpecRsaAesKeyWrapSha256) {
-			return nil, []error{fmt.Errorf("unsupported algorithm: %s", req.WrappingAlgorithm)}
+			return nil, []error{kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "unsupported algorithm: %s", req.WrappingAlgorithm)}
 		}
 	}
 
@@ -66,7 +66,7 @@ func (k KmsService) GetParametersForImport(ctx context.Context, req awskms.GetPa
 	case types.WrappingKeySpecRsa4096:
 		bits = 4096
 	default:
-		return nil, []error{fmt.Errorf("unsupported wrappingKeySpec: %s", req.WrappingKeySpec)}
+		return nil, []error{kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "unsupported wrappingKeySpec: %s", req.WrappingKeySpec)}
 	}
 
 	rsaKey, err := rsa.GenerateKey(rand.Reader, bits)

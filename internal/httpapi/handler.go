@@ -65,9 +65,6 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Call the dispatched handler
 	out, errs := s.executeOperation(r.Context(), handler, body)
 	if errs != nil && len(errs) > 0 {
-		// TODO: Look at them all.
-		//err := errs[0]
-
 		// We want to log all the errors
 		for _, err := range errs {
 			slog.Warn(fmt.Sprintf("Response error: %s", err))
@@ -75,11 +72,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 		var kerr *kmserr.KMSError
 
-		// If there's a non-validation error, we just emit that.
+		// Unclassified errors are internal failures, not client errors.
 		for _, err := range errs {
 			if !errors.As(err, &kerr) {
-				// If we find a non-validation error, we return it.
-				writeAWSJSON11Error(w, http.StatusInternalServerError, "InternalFailure", err.Error())
+				// Log details locally, but do not expose internal error messages.
+				writeAWSJSON11Error(w, http.StatusInternalServerError, "KMSInternalException", "An internal error occurred")
 				return
 			}
 		}
