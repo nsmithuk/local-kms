@@ -39,6 +39,19 @@ func (k KmsService) getUsableKey(keyId *string) (cmk.Key, error) {
 	return k.getKeyWithState(keyId, types.KeyStateEnabled)
 }
 
+// Both import operations must check origin, including when an older database
+// already contains import parameters for an AWS_KMS-generated key.
+func (k KmsService) getImportKey(keyId *string) (cmk.Key, error) {
+	key, err := k.getKeyWithState(keyId, types.KeyStatePendingImport, types.KeyStateEnabled, types.KeyStateDisabled)
+	if err != nil {
+		return nil, err
+	}
+	if key.GetMetadata().Origin != types.OriginTypeExternal {
+		return nil, kmserr.NewClient(kmserr.CauseUnsupportedOperationException, "%s does not support imported key material", key.GetArn())
+	}
+	return key, nil
+}
+
 func (k KmsService) getKeyWithState(keyId *string, states ...types.KeyState) (cmk.Key, error) {
 	arn, err := k.ResolveKeyArn(keyId)
 	if err != nil {

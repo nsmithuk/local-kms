@@ -17,7 +17,7 @@ import (
 
 func (k KmsService) GetParametersForImport(ctx context.Context, req awskms.GetParametersForImportInput) (*awskms.GetParametersForImportOutput, []error) {
 
-	key, err := k.getKeyWithState(req.KeyId, types.KeyStatePendingImport, types.KeyStateEnabled, types.KeyStateDisabled)
+	key, err := k.getImportKey(req.KeyId)
 	if err != nil {
 		return nil, []error{err}
 	}

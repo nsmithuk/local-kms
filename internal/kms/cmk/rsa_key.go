@@ -54,22 +54,24 @@ func NewRsaKey(metadata types.KeyMetadata, policy string) (*RsaKey, error) {
 	}, nil
 }
 
-func (k *RsaKey) ApplyNewKeyMaterial() error {
-
-	var bits int
-
-	switch k.GetMetadata().KeySpec {
+func rsaBitsForKeySpec(spec types.KeySpec) int {
+	switch spec {
 	case types.KeySpecRsa2048:
-		bits = 2048
+		return 2048
 	case types.KeySpecRsa3072:
-		bits = 3072
+		return 3072
 	case types.KeySpecRsa4096:
-		bits = 4096
+		return 4096
 	default:
+		return 0
+	}
+}
+
+func (k *RsaKey) ApplyNewKeyMaterial() error {
+	bits := rsaBitsForKeySpec(k.Metadata.KeySpec)
+	if bits == 0 {
 		return errors.New("key spec error")
 	}
-
-	//---
 
 	privateKey, err := rsa.GenerateKey(rand.Reader, bits)
 	if err != nil {
@@ -101,24 +103,8 @@ func (k *RsaKey) ApplySeedingKeyMaterial(material SeedingKeyMaterial) error {
 		return fmt.Errorf("Failed to parse private key for %s", k.GetArn())
 	}
 
-	bitLen := rsaPrivateKey.N.BitLen()
-	keySpec := k.GetMetadata().KeySpec
-
-	switch bitLen {
-	case 2048:
-		if keySpec != types.KeySpecRsa2048 {
-			return fmt.Errorf("KeySpec %s is not compatible with a %d bit key", keySpec, bitLen)
-		}
-	case 3072:
-		if keySpec != types.KeySpecRsa3072 {
-			return fmt.Errorf("KeySpec %s is not compatible with a %d bit key", keySpec, bitLen)
-		}
-	case 4096:
-		if keySpec != types.KeySpecRsa4096 {
-			return fmt.Errorf("KeySpec %s is not compatible with a %d bit key", keySpec, bitLen)
-		}
-	default:
-		return fmt.Errorf("Unknown key length %d", bitLen)
+	if rsaPrivateKey.N.BitLen() != rsaBitsForKeySpec(k.Metadata.KeySpec) {
+		return fmt.Errorf("KeySpec %s is not compatible with a %d bit key", k.Metadata.KeySpec, rsaPrivateKey.N.BitLen())
 	}
 
 	k.PrivateKey = RsaPrivateKey(*rsaPrivateKey)
@@ -135,7 +121,7 @@ func (k *RsaKey) ApplyImportedKeyMaterial(material []byte, _ *string, _ types.Im
 	}
 
 	privateKey, ok := pk.(*rsa.PrivateKey)
-	if !ok {
+	if !ok || privateKey.N.BitLen() != rsaBitsForKeySpec(k.Metadata.KeySpec) {
 		return nil, kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "Invalid key material")
 	}
 	k.PrivateKey = RsaPrivateKey(*privateKey)

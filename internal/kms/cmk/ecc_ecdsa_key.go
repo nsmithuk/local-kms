@@ -55,19 +55,25 @@ func NewEcdsaKey(metadata types.KeyMetadata, policy string) (*EcdsaKey, error) {
 	}, nil
 }
 
-func (k *EcdsaKey) ApplyNewKeyMaterial() error {
-
-	var curve elliptic.Curve
-
-	switch k.GetMetadata().KeySpec {
+func ecdsaCurveForKeySpec(spec types.KeySpec) elliptic.Curve {
+	switch spec {
 	case types.KeySpecEccNistP256:
-		curve = elliptic.P256()
+		return elliptic.P256()
 	case types.KeySpecEccNistP384:
-		curve = elliptic.P384()
+		return elliptic.P384()
 	case types.KeySpecEccNistP521:
-		curve = elliptic.P521()
+		return elliptic.P521()
 	case types.KeySpecEccSecgP256k1:
-		curve = secp256k1.S256()
+		return secp256k1.S256()
+	default:
+		return nil
+	}
+}
+
+func (k *EcdsaKey) ApplyNewKeyMaterial() error {
+	curve := ecdsaCurveForKeySpec(k.Metadata.KeySpec)
+	if curve == nil {
+		return fmt.Errorf("unsupported KeySpec %s", k.Metadata.KeySpec)
 	}
 
 	privateKey, err := ecdsa.GenerateKey(curve, rand.Reader)
@@ -95,28 +101,8 @@ func (k *EcdsaKey) ApplySeedingKeyMaterial(material SeedingKeyMaterial) error {
 		return err
 	}
 
-	curve := ecdsaPrivateKey.Curve.Params().Name
-	keySpec := k.GetMetadata().KeySpec
-
-	switch curve {
-	case "P-256":
-		if keySpec != types.KeySpecEccNistP256 {
-			return fmt.Errorf("KeySpec %s is not compatible with curve %s", keySpec, curve)
-		}
-	case "P-384":
-		if keySpec != types.KeySpecEccNistP384 {
-			return fmt.Errorf("KeySpec %s is not compatible with curve %s", keySpec, curve)
-		}
-	case "P-521":
-		if keySpec != types.KeySpecEccNistP521 {
-			return fmt.Errorf("KeySpec %s is not compatible with curve %s", keySpec, curve)
-		}
-	case "secp256k1":
-		if keySpec != types.KeySpecEccSecgP256k1 {
-			return fmt.Errorf("KeySpec %s is not compatible with curve %s", keySpec, curve)
-		}
-	default:
-		return fmt.Errorf("Unknown curve '%s'", curve)
+	if ecdsaPrivateKey.Curve != ecdsaCurveForKeySpec(k.Metadata.KeySpec) {
+		return fmt.Errorf("KeySpec %s is not compatible with curve %s", k.Metadata.KeySpec, ecdsaPrivateKey.Curve.Params().Name)
 	}
 
 	//---
@@ -130,7 +116,7 @@ func (k *EcdsaKey) ApplySeedingKeyMaterial(material SeedingKeyMaterial) error {
 
 func (k *EcdsaKey) ApplyImportedKeyMaterial(material []byte, _ *string, _ types.ImportType, _ *time.Time) (*string, error) {
 	pk, err := x509ecc.ParsePKCS8PrivateKey(material)
-	if err != nil {
+	if err != nil || pk.Curve != ecdsaCurveForKeySpec(k.Metadata.KeySpec) {
 		return nil, kmserr.NewClient(kmserr.CauseInvalidCiphertextException, "Invalid key material")
 	}
 
